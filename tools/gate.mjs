@@ -235,7 +235,7 @@ export const GATE = [
     // What the check is left to say about those last two is the ending of the line, the charset and
     // the final newline, which is what it still checks. That file cannot hold the reasoning itself —
     // this tool reads it as plain JSON and answers `invalid character '/'` on a comment — so it lives
-    // here and in AGENTS.md instead.
+    // here and in CONTRIBUTING.md instead.
     action: toolStep("editorconfig-checker", []),
   },
   {
