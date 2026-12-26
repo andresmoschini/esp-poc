@@ -84,6 +84,22 @@ rustup toolchain install nightly-<date>
 Update the date in `rust-toolchain.toml` in a commit of its own, then run the full gate on a clean
 `target/`. A nightly bump invalidates every host artifact — the proc macros are rebuilt — and a
 stale one can fail to link rather than fail loudly, so `cargo clean` first if anything looks odd.
+`renovate.json` deliberately excludes `rust-toolchain` from `enabledManagers` so nightly pins stay
+manual.
+
+## Dependency policy
+
+Ask before adding any dependency (Cargo crate or npm package). When one is agreed:
+
+- **Pin Node tooling exactly** in `package.json` (no ranges). `package-lock.json` plus exact pins is
+  a version two people can reproduce, and `.npmrc` disables lifecycle scripts
+  (`ignore-scripts=true`).
+- **Prefer a version published at least 7 days ago** so a bad release has had time to be noticed.
+  `renovate.json` encodes the same 7-day minimum release age across `cargo`, `npm`,
+  `github-actions`, and `nvm`, and merges automatically only patch updates and minor updates on
+  `>=1.0.0` dependencies once CI passes.
+- **Keep `tools/` dependency-free.** A tool guarding the project's dependency policy must not be the
+  first thing to bend it; everything under `tools/` uses Node built-ins only.
 
 ## Re-running esp-generate
 
