@@ -164,10 +164,6 @@ that has nothing to do with the code.
 - **Conventional Commits**, enforced twice: by the `commit-msg` hook before the commit exists, and
   by commitlint over the commit range in `.github/workflows/commitlint.yml`. `fix: ...`,
   `feat: ...`, `docs: ...`, `chore: ...`.
-- **In a commit body, never let a colon-terminated word start a line.** commitlint reads `word:` at
-  line start as a footer token, splits the message there and warns that the footer has no blank line
-  before it. It is only a warning, so it lands unnoticed. Reword with an em dash, or re-wrap so the
-  word sits mid-line.
 - **The closing keyword goes in the pull request body, never in a commit message.** Only the body
   shows the link before the merge, a wrong number is an edit rather than a history rewrite, and no
   single commit is "the" one closing work that took several.
