@@ -246,9 +246,12 @@ that has nothing to do with the code.
   change that touches what the firmware does says what the board or the simulator showed. "Builds"
   is not verification, and neither is a green summary line.
 
-One template, `.github/pull_request_template.md`, because this repository has one shape of change.
-Four sections; a section with nothing to say says **"None."** rather than being deleted, because a
-missing section reads as an oversight and costs the reviewer a question.
+## Pull requests and reviews
+
+Fill every section of `.github/pull_request_template.md`; write `None.` rather than deleting a
+section, because a missing section reads as an oversight and costs the reviewer a question. Any
+GitHub review or review reply published by an agent begins with `_Review by: <tool> (<model>)_` on
+its first line so human reviewers can tell which tool and model authored each pass.
 
 ## The hooks
 
