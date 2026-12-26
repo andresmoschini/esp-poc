@@ -53,7 +53,7 @@ export default {
       // the gap it closes. The boundary that actually holds is CI.
       console.warn(
         `[esp-poc] could not set core.hooksPath; commits from this session run no gate.\n` +
-          `  ${error}\n  Run: git config core.hooksPath ${HOOKS_PATH}`,
+          `  ${error}\n  Run: git config --local core.hooksPath ${HOOKS_PATH}`,
       );
     }
   },
