@@ -158,10 +158,10 @@ it will say if one of them no longer compiles.
 Run `npm run check` after generating and put back whatever it reports. The numbered list above is
 what to check.
 
-Files the generator does _not_ overwrite: `tools/`, `package.json` and the rest of the Node tooling,
-`.gitattributes`, `.editorconfig`, `.prettierrc.json`, `rustfmt.toml`, `.commitlintrc.json`,
-`cspell.jsonc`, `project-words.txt`, `.githooks/`, `.agents/`, `.claude/`, `.opencode/`, `docs/`,
-and `AGENTS.md`.
+Everything else is _not_ overwritten by the generator — including `tools/`, `package.json` and the
+rest of the Node tooling, `.gitattributes`, `.editorconfig`, `.prettierrc.json`, `rustfmt.toml`,
+`.commitlintrc.json`, `cspell.jsonc`, `project-words.txt`, `.githooks/`, `.agents/`, `.claude/`,
+`.opencode/`, `docs/`, and `AGENTS.md`.
 
 ## Firmware and build rules
 
