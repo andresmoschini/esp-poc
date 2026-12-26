@@ -29,9 +29,10 @@ diff. Run it by hand:
 cargo clippy --fix --workspace --allow-dirty --allow-staged -- -D warnings
 ```
 
-The `pre-commit` hook runs `npm run check`, and the `commit-msg` hook checks the message against
-commitlint. Both are in `.githooks/`; [The hooks](#the-hooks) says how they get installed, what they
-cost, and how to tell that Git is not running them at all.
+The `pre-commit` hook runs `npm run check`, `pre-merge-commit` refuses merge commits outside `main`,
+and `commit-msg` stamps session trailers and checks the message against commitlint. All three live
+in `.githooks/`; [The hooks](#the-hooks) says how they get installed, what they cost, and how to
+tell that Git is not running them at all.
 
 Things outside the tree stay outside the gate on purpose: commit messages
 (`.github/workflows/commitlint.yml`), commit parentage (`.github/workflows/linear-history.yml`), and
