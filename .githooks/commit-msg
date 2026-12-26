@@ -14,15 +14,15 @@ MSG_FILE="$1"
 
 # --- Record the session -------------------------------------------------------
 #
-# Two clients, two variables, two trailer keys. Claude Code exports CLAUDE_CODE_SESSION_ID into
-# the environment of its shell tools. OpenCode exports nothing of the kind - measured, not
-# assumed: the only OPENCODE_* variable in a session's environment is OPENCODE_TERMINAL - so
-# .opencode/plugins/session-trailer.js captures the id from the session hook and injects
-# ESP_POC_SESSION_ID into the shells the agent spawns. `git commit` runs as a child of that
-# shell and this hook as a child of git, so in both cases the value is inherited and is always
-# the session that is committing. Reading it from a transcript file instead would be a guess:
-# several sessions can be open on one checkout, and "the newest transcript" is not the same
-# thing as "the one committing".
+# Three clients, three variables, three trailer keys. Claude Code exports CLAUDE_CODE_SESSION_ID
+# and Antigravity exports ANTIGRAVITY_CONVERSATION_ID into the environment of their shell tools.
+# OpenCode exports nothing of the kind — measured, not assumed: the only OPENCODE_* variable in a
+# session's environment is OPENCODE_TERMINAL — so .opencode/plugins/session-trailer.js captures the
+# id from the session hook and injects ESP_POC_SESSION_ID into the shells the agent spawns.
+# `git commit` runs as a child of that shell and this hook as a child of git, so in all three cases
+# the value is inherited and is always the session that is committing. Reading it from a transcript
+# file instead would be a guess: several sessions can be open on one checkout, and "the newest
+# transcript" is not the same thing as "the one committing".
 #
 # It is written as a trailer rather than as a free-standing line because a line that is not a
 # trailer at the end of a message invalidates the entire block. Measured: with a bracketed line
@@ -32,8 +32,8 @@ MSG_FILE="$1"
 # The key is Claude-Resume, not Claude-Session: Claude Code writes the latter itself when Remote
 # Control is on, carrying a browser URL. Those are different handles on the same conversation,
 # not two formats of one, so they get separate keys rather than one key whose shape depends on a
-# setting invisible from this repository. OpenCode gets its own key
-# for the same reason: neither client's id can resume the other.
+# setting invisible from this repository. OpenCode and Antigravity each get their own key for the
+# same reason: no client's id can resume another.
 #
 # --if-exists doNothing keeps `git commit --amend` idempotent, and keeps the session that first
 # wrote the commit rather than the one that touched it last.
@@ -47,11 +47,10 @@ MSG_FILE="$1"
 # "$UUID" would only ever equal the bracket string itself. Measured: the first attempt stamped
 # nothing, and the symptom read as a missing variable rather than as a quoted glob.
 #
-# One pattern per client, and the second is not a copy of the first. The two ids have different
-# shapes: measured across this repository's own sessions, a Claude Code id is a UUID and an
-# OpenCode id is `ses_` followed by more of the same, never a UUID. Validating both against the
-# UUID pattern therefore stamped nothing at all from this harness, silently, which is the one
-# failure mode this whole arrangement exists to rule out.
+# One pattern per shape, not one shared pattern. Measured across sessions, Claude Code and
+# Antigravity ids are UUIDs while an OpenCode id is `ses_` followed by alphanumerics, never a
+# UUID. Validating OpenCode against the UUID pattern stamped nothing at all from this harness,
+# silently, which is the one failure mode this whole arrangement exists to rule out.
 #
 # UUID is eight hex digits, then four, then four, then four, then twelve: **the repetition is
 # inside each group and the dashes are only between them.** Joining thirty-two single-digit groups
@@ -85,6 +84,13 @@ case "$ESP_POC_SESSION_ID" in
 $OPENCODE)
     git interpret-trailers --in-place --if-exists doNothing \
         --trailer "OpenCode-Session: $ESP_POC_SESSION_ID" "$MSG_FILE"
+    ;;
+esac
+
+case "$ANTIGRAVITY_CONVERSATION_ID" in
+$UUID)
+    git interpret-trailers --in-place --if-exists doNothing \
+        --trailer "Antigravity-Conversation: $ANTIGRAVITY_CONVERSATION_ID" "$MSG_FILE"
     ;;
 esac
 

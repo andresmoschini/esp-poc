@@ -215,20 +215,22 @@ writing the index rather than the file.
 
 ### The session trailer
 
-A commit made from an agent session can carry up to three trailers, and each is a different handle
-on the same conversation rather than the same one twice.
+A commit made from an agent session can carry session trailers, and each key is a different handle
+on a conversation rather than the same one twice.
 
 - **`Claude-Resume`** holds a Claude Code session's local id. Reopen the conversation with
-  `claude --resume <id>`. The `commit-msg` hook writes it.
+  `claude --resume <id>`. The `commit-msg` hook writes it from `CLAUDE_CODE_SESSION_ID`.
 - **`Claude-Session`** holds a URL that opens a Claude Code session in a browser. Claude Code writes
   it itself when Remote Control is enabled, which is a setting outside this repository — so it is
   present sometimes and absent otherwise.
 - **`OpenCode-Session`** holds an OpenCode session's id, stamped by the same hook from the value
   `.opencode/plugins/session-trailer.js` injects as `ESP_POC_SESSION_ID`.
+- **`Antigravity-Conversation`** holds an Antigravity conversation's UUID, stamped by the same hook
+  from `ANTIGRAVITY_CONVERSATION_ID`.
 
-**They are separate keys on purpose because neither client's id resumes the other**, and one key
-whose shape depends on the client would make a commit's provenance unreadable after the fact. List
-them with:
+**They are separate keys on purpose because no client's id resumes another**, and one key whose
+shape depends on the client would make a commit's provenance unreadable after the fact. List them
+with:
 
 ```sh
 git log --format='%h %(trailers:key=Claude-Resume,valueonly)'
