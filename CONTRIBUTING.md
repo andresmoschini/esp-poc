@@ -26,6 +26,11 @@ The `pre-commit` hook runs `npm run check`, and the `commit-msg` hook checks the
 commitlint. Both are in `.githooks/`; [The hooks](#the-hooks) says how they get installed, what they
 cost, and how to tell that Git is not running them at all.
 
+Things outside the tree stay outside the gate on purpose: commit messages
+(`.github/workflows/commitlint.yml`), commit parentage (`.github/workflows/linear-history.yml`), and
+the weekly Node tooling vulnerability audit (`.github/workflows/audit.yml`, which needs the
+network).
+
 ## Adding a step to the gate
 
 Edit the `GATE` array in `tools/gate.mjs`. Nothing else: `.github/workflows/ci.yml` runs
