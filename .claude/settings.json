@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git config core.hooksPath .claude/git-hooks",
+            "command": "git config core.hooksPath .githooks",
             "shell": "bash",
             "timeout": 5,
             "statusMessage": "Installing git hooks..."

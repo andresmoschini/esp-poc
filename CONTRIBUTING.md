@@ -15,8 +15,8 @@ npm run check    # the whole gate — the same thing CI runs
 tooling matches `package-lock.json`, so a fresh clone begins with `npm run setup`.
 
 The `pre-commit` hook runs `npm run check`, and the `commit-msg` hook checks the message against
-commitlint. Both are in `.claude/git-hooks/`; [The hooks](#the-hooks) says how they get installed,
-what they cost, and how to tell that Git is not running them at all.
+commitlint. Both are in `.githooks/`; [The hooks](#the-hooks) says how they get installed, what they
+cost, and how to tell that Git is not running them at all.
 
 ## Adding a step to the gate
 
@@ -177,7 +177,7 @@ missing section reads as an oversight and costs the reviewer a question.
 ## The hooks
 
 `pre-commit` runs the gate. `commit-msg` checks the message with commitlint and stamps which agent
-session produced the commit. Both live in `.claude/git-hooks/`.
+session produced the commit. Both live in `.githooks/`.
 
 **They only run if they were installed, and a session is what installs them.** A commit made from a
 plain terminal in a clone where no session has opened runs no hooks at all, and nothing says so —

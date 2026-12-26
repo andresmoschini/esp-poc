@@ -500,7 +500,7 @@ for.
 | `.cargo/esp-config.toml`            | the build-time configuration: log filter and which API, tracked                 |
 | `.cargo/local.toml`                 | yours: the Wi-Fi credentials and any API override, untracked by design          |
 | `cspell.jsonc`, `project-words.txt` | the spell checker's dictionaries                                                |
-| `.claude/git-hooks/`                | the gate and commitlint, run before a commit is created                         |
+| `.githooks/`                        | the gate and commitlint, run before a commit is created                         |
 | `.opencode/plugins/`                | what installs those hooks from a session, and stamps the commit with it         |
 
 ## Regenerating

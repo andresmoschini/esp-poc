@@ -21,7 +21,7 @@
 // ## Design notes
 //
 // **The list of hooks comes from Git, not from a constant written here.** `git ls-files` answers
-// which files under `.claude/git-hooks/` this repository tracks, so a hook added tomorrow is checked
+// which files under `.githooks/` this repository tracks, so a hook added tomorrow is checked
 // without this file being edited. Spelling the two names out would be a second thing to keep in step
 // with the first, and keeping it in step is the work this step exists to remove.
 //
@@ -51,7 +51,7 @@ import { captureUntrimmed, reportFailure, runVisible } from "./process.mjs";
 // The directory the hooks live in, relative to the workspace root. It is named here rather than
 // passed in because it is a fact about this repository rather than about anything a caller decides,
 // and it is the one path in this file that would otherwise be spelled out twice.
-const HOOKS_DIRECTORY = ".claude/git-hooks";
+const HOOKS_DIRECTORY = ".githooks";
 
 // The mode Git reports for a file it will run as a hook. Git has one other regular-file mode,
 // `100644`, and it means the same thing here as it does anywhere else: not executable.
@@ -278,7 +278,7 @@ export function parseAll(records) {
  * A record is a mode, an object name and a stage, then a tab, then the path:
  *
  * ```text
- * 100755 6b2c1d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0 0<TAB>.claude/git-hooks/commit-msg
+ * 100755 6b2c1d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0 0<TAB>.githooks/commit-msg
  * ```
  *
  * The object name is read and carried although only `fix` uses it, because it is the same record:

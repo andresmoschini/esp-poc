@@ -29,7 +29,7 @@
 // `define(plugin) { return plugin }`. The import bought type-checking that no step in the gate
 // performs, and cost the whole plugin.
 
-const HOOKS_PATH = ".claude/git-hooks";
+const HOOKS_PATH = ".githooks";
 
 export default {
   id: "esp-poc.git-hooks",

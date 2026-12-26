@@ -13,7 +13,7 @@
 # which is a worse failure than the one it prevents. See CONTRIBUTING.md.
 #
 # Installed by the SessionStart hook in .claude/settings.json, which runs
-# `git config core.hooksPath .claude/git-hooks` when a Claude Code session opens.
+# `git config core.hooksPath .githooks` when a Claude Code session opens.
 #
 # So this does not run for someone working outside Claude Code. That is deliberate:
 # CI is the enforcement boundary, and this hook is fast feedback rather than
