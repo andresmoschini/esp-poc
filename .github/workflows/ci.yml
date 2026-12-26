@@ -89,4 +89,8 @@ jobs:
         run: npm run setup
 
       - name: Run the quality gate
+        env:
+          # editorconfig-checker fetches its binary from GitHub Releases at runtime; passing the
+          # workflow token avoids unauthenticated API rate limits on shared runners.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run check
