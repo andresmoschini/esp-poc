@@ -1,8 +1,8 @@
 # Contributing
 
 Two files, one job each. The **README** is for arriving: what the project is, what you need, how to
-get it onto a board. This file is for changing it. The rules an agent cannot infer from the code are
-in [AGENTS.md](AGENTS.md); this is the process around them.
+get it onto a board. Rules live only in [AGENTS.md](AGENTS.md) and this file; technical reference
+lives in [docs/esp32-notes.md](docs/esp32-notes.md).
 
 ## The gate
 
@@ -19,8 +19,15 @@ surfaces every remaining failure after an unfixable error) and returns non-zero 
 fails. Passing step names to `check` (`node tools/gate.mjs check <step...>` or
 `npm run check -- <step...>`) runs only those steps in their canonical `GATE` order, lists the
 skipped steps, and warns that a partial run does not replace the full gate. `check`, `fix`, and
-`verify` refuse to start until the Node tooling matches `package-lock.json`, so a fresh clone begins
-with `npm run setup`.
+`verify` refuse to start until the Node tooling matches `package-lock.json` _by content_, so a fresh
+clone begins with `npm run setup`. Do not work around the guard or run only the Rust half.
+
+`clippy --fix` is deliberately excluded from `fix`: it rewrites code that needs a human to read the
+diff. Run it by hand:
+
+```sh
+cargo clippy --fix --workspace --allow-dirty --allow-staged -- -D warnings
+```
 
 The `pre-commit` hook runs `npm run check`, and the `commit-msg` hook checks the message against
 commitlint. Both are in `.githooks/`; [The hooks](#the-hooks) says how they get installed, what they
@@ -33,10 +40,12 @@ network).
 
 ## Adding a step to the gate
 
-Edit the `GATE` array in `tools/gate.mjs`. Nothing else: `.github/workflows/ci.yml` runs
-`npm run check` and nothing else, so the array is the single definition of green. If the new step
-can fix what it finds, add it to `FIX` as well — and read that array's comment first, because its
-order is not presentation: the fixers write the same files the gate only reads.
+Edit the `GATE` array in `tools/gate.mjs`. Never add a check outside `npm run check`:
+`.github/workflows/ci.yml` runs `npm run check` and nothing else, with no `paths-ignore`, so the
+array is the single definition of green. Do not quote the gate's step count in prose — the summary
+line reports it. If the new step can fix what it finds, add it to `FIX` as well — and read that
+array's comment first, because its order is not presentation: the fixers write the same files the
+gate only reads.
 
 The properties the array has to keep:
 
@@ -144,8 +153,48 @@ this repository already builds means taking two things away as well as one thing
 `[features]` and the `#[cfg]`'d block in `src/bin/main.rs` by hand; the gate builds every chip, so
 it will say if one of them no longer compiles.
 
-Run `npm run check` after generating and put back whatever it reports. The table in AGENTS.md is the
-list.
+Run `npm run check` after generating and put back whatever it reports. The numbered list above is
+what to check.
+
+Files the generator does _not_ overwrite: `tools/`, `package.json` and the rest of the Node tooling,
+`.gitattributes`, `.editorconfig`, `.prettierrc.json`, `rustfmt.toml`, `.commitlintrc.json`,
+`cspell.jsonc`, `project-words.txt`, `.githooks/`, `.agents/`, `.claude/`, `.opencode/`, `docs/`,
+and `AGENTS.md`.
+
+## Firmware and build rules
+
+Technical measurements and rationale live in [docs/esp32-notes.md](docs/esp32-notes.md). Follow
+these constraints when editing firmware or configuration:
+
+- **Bare-metal and `esp-hal`:** avoid `std` (`#![no_std]`/`#![no_main]`); prefer the stable
+  `esp-hal` surface over new `unstable` APIs; keep `esp-radio` pinned with `opt-level = 3` in both
+  profiles.
+- **TLS and entropy:** keep `mbedtls-rs` within its prebuilt feature set (do not enable features
+  that require a C/RISC-V cross-compiler); keep `TrngSource::new` off until Wi-Fi is up.
+- **HTTPS exchange:** keep `edge-http`'s `Connection` (do not reinstate a hand-written TCP read
+  loop), read the full reply before closing, and close on every exit path.
+- **Build-time configuration:** add tracked defaults to `.cargo/esp-config.toml` (not hard-coded
+  constants), and keep Wi-Fi credentials and local overrides in untracked `.cargo/local.toml` only.
+- **Host testability:** keep hardware-independent testable logic in `crates/poc-domain` and
+  hardware-dependent code in `src/`; do not simplify `test-firmware` into a plain `cargo test`;
+  update `.vscode/settings.json` whenever `[build] target` in `.cargo/config.toml` changes.
+
+## Formatting ownership
+
+Each concern has one owner so two tools never disagree on the same file:
+
+- **`.rs`:** `rustfmt` owns layout and `clippy` owns linting. Lints live in `[lints]` in
+  `Cargo.toml` (warn locally, `-D warnings` in the gate); every public item needs a doc comment. To
+  permit a lint, add it to `[lints]` in `Cargo.toml` with a reason — never suppress it at the use
+  site, because `esp-generate` overwrites source files.
+- **Markdown:** Prettier owns formatting, line width (`MD013` off), and tables (`MD060` off);
+  markdownlint owns structure and semantics.
+- **Other tracked files:** `editorconfig-checker` covers TOML and dotfiles (with `IndentSize`
+  disabled and `certs/.*\.der$` excluded in `.editorconfig-checker.json`).
+- **Line endings:** `.gitattributes` decides line endings. Set `core.safecrlf=true` locally; `fix`
+  assumes it.
+- **Spelling:** `cspell` enforces American English across every tracked file; change British
+  spellings instead of adding them to `project-words.txt`.
 
 ## How a change reaches `main`
 
@@ -170,7 +219,9 @@ requires
 hatch is available exactly when it is most convenient to reach for, and a history that sometimes
 skips the gate is a history nobody can read as evidence of anything. The cost is that a broken gate
 blocks even the fix for the broken gate until it is green, which is the right trade for a repository
-whose only claim is that its history was checked.
+whose only claim is that its history was checked. A pushed branch is not landed until a pull request
+merges, and that merge is the maintainer's — offer it and report workflow results rather than
+merging automatically.
 
 To change any of it, it is the repository's ruleset settings page — [the rules][rulesets]. The link
 is relative, so renaming or transferring the repository does not leave a stale address in this file.
@@ -237,8 +288,20 @@ that is not executable in the index, or that names no interpreter, and says noth
 Windows produces that routinely: `git add` records `100644`, because there is no executable bit to
 read off the filesystem, while the working-tree copy still looks executable — so `ls` and Git
 disagree and only Git is the one that matters. The gate's `git-state` step asks Git rather than the
-filesystem, so this is a red step rather than a mystery, and `npm run fix` repairs the mode by
-writing the index rather than the file.
+filesystem, so this is a red step rather than a mystery, and `npm run fix` repairs the mode using
+`git update-index --cacheinfo` (plus `chmod 0o755`) rather than `--chmod=+x`, so edited hook
+contents are never staged unasked.
+
+### OpenCode plugins
+
+`.opencode/plugins/` holds `install-git-hooks.js` and `session-trailer.js`, which nothing in the
+gate executes:
+
+- Each plugin exports a default `{ id, setup }` object with no external bare imports (local plugin
+  bare imports resolve from this project's `node_modules`).
+- Startup log lines reach the TUI rather than `opencode.log`; inspect `opencode.log` for the
+  loader's own `loading plugin` / `failed to load plugin` entries when diagnosing load failures.
+- Checking out or rebasing these files unloads plugins until OpenCode reloads them.
 
 ### The session trailer
 
