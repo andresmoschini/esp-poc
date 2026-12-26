@@ -17,7 +17,7 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 
-import { fix, parse, parseAll, problemWith } from "./hooks.mjs";
+import { check, fix, parse, parseAll, problemWith } from "./hooks.mjs";
 
 // The object name a fabricated record carries. `fix` hands it back to `git update-index
 // --cacheinfo`, so it has to be a name rather than an omission.
@@ -25,7 +25,7 @@ const OBJECT = "6b2c1d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0";
 
 // A record as `git ls-files --stage` prints one: mode, object name, stage, a tab, and the path. The
 // tab has to be after three fields for the record to be one at all.
-const record = (mode, relative) => `${mode} ${OBJECT} 0\t${relative}`;
+const record = (mode, relative, stage = "0") => `${mode} ${OBJECT} ${stage}\t${relative}`;
 
 /**
  * A temporary workspace holding one hook file.
@@ -88,6 +88,70 @@ function modeInIndex(root, relative) {
   return record === undefined ? null : record.split(/\s+/u)[0];
 }
 
+/**
+ * Writes a blob into a temporary Git repository's object database and returns its hash.
+ *
+ * @param {string} root Repository root.
+ * @param {string} contents Blob bytes as UTF-8 text.
+ * @returns {string} The Git object hash.
+ */
+function hashBlob(root, contents) {
+  const hashed = spawnSync("git", ["hash-object", "-w", "--stdin"], {
+    cwd: root,
+    encoding: "utf8",
+    input: contents,
+  });
+
+  assert.equal(hashed.status, 0, "could not hash a blob for the test index");
+  return hashed.stdout.trim();
+}
+
+/**
+ * Unmerged index entries Git reports for a path.
+ *
+ * @param {string} root Repository root.
+ * @param {string} relative Path, relative to the root.
+ * @returns {string} Raw `git ls-files --unmerged` output.
+ */
+function unmergedEntries(root, relative) {
+  const listed = spawnSync("git", ["ls-files", "--unmerged", "--", relative], {
+    cwd: root,
+    encoding: "utf8",
+  });
+
+  assert.equal(listed.status, 0, "could not read unmerged index entries");
+  return listed.stdout;
+}
+
+/**
+ * Runs an async step while capturing what it writes to `process.stderr`.
+ *
+ * @template T
+ * @param {() => Promise<T>} action Step to execute.
+ * @returns {Promise<{result: T, stderr: string}>} The step's return value and captured stderr.
+ */
+async function captureStderr(action) {
+  let stderr = "";
+  const originalWrite = process.stderr.write.bind(process.stderr);
+
+  /**
+   * @param {string | Uint8Array} chunk Chunk written to stderr.
+   * @returns {boolean} Always true for the in-memory capture.
+   */
+  const intercept = (chunk) => {
+    stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  };
+
+  process.stderr.write = /** @type {typeof process.stderr.write} */ (intercept);
+  try {
+    const result = await action();
+    return { result, stderr };
+  } finally {
+    process.stderr.write = originalWrite;
+  }
+}
+
 // --- Parsing what Git printed --------------------------------------------------
 
 // Two hooks and two records, which is the shape the step sees on a healthy checkout. `-z` is what
@@ -102,8 +166,32 @@ test("every tracked hook is read out of the records", () => {
       relative: ".githooks/commit-msg",
       mode: "100755",
       object: OBJECT,
+      stage: "0",
     },
-    { relative: ".githooks/pre-commit", mode: "100755", object: OBJECT },
+    { relative: ".githooks/pre-commit", mode: "100755", object: OBJECT, stage: "0" },
+  ]);
+});
+
+// Conflict entries carry stages `1` (base), `2` (ours), and `3` (theirs). Keeping the stage field
+// on parsed records is what lets both `check` and `fix` refuse conflicted hooks instead of
+// flattening them.
+test("conflict stages are preserved by parse and sorted deterministically by parseAll", () => {
+  assert.equal(parse(record("100644", ".githooks/pre-commit", "1")).stage, "1");
+  assert.equal(parse(record("100644", ".githooks/pre-commit", "2")).stage, "2");
+  assert.equal(parse(record("100755", ".githooks/pre-commit", "3")).stage, "3");
+
+  const found = parseAll(
+    [
+      record("100755", ".githooks/pre-commit", "3"),
+      record("100644", ".githooks/pre-commit", "1"),
+      record("100644", ".githooks/pre-commit", "2"),
+    ].join("\0"),
+  );
+
+  assert.deepEqual(found, [
+    { relative: ".githooks/pre-commit", mode: "100644", object: OBJECT, stage: "1" },
+    { relative: ".githooks/pre-commit", mode: "100644", object: OBJECT, stage: "2" },
+    { relative: ".githooks/pre-commit", mode: "100755", object: OBJECT, stage: "3" },
   ]);
 });
 
@@ -320,6 +408,57 @@ test("the fixer fails on a hook it cannot repair", async () => {
 
     assert.equal(await fix(root), false);
     assert.equal(modeInIndex(root, ".githooks/pre-commit"), "100755");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// During a merge or rebase conflict, `git ls-files --stage` returns stages 1/2/3 for the conflicted
+// hook. Both `check` and `fix` must refuse non-zero stages up front so `fix` never runs
+// `git update-index --cacheinfo` and collapses conflict entries into stage 0.
+test("check and fix refuse unmerged conflict stages without mutating the index", async () => {
+  const root = repositoryWith(".githooks/pre-commit", RUNNABLE);
+
+  try {
+    const base = hashBlob(root, "#!/bin/sh\necho base\n");
+    const ours = hashBlob(root, "#!/bin/sh\necho ours\n");
+    const theirs = hashBlob(root, "#!/bin/sh\necho theirs\n");
+
+    const indexInfo = [
+      `100644 ${base} 1\t.githooks/pre-commit`,
+      `100644 ${ours} 2\t.githooks/pre-commit`,
+      `100755 ${theirs} 3\t.githooks/pre-commit`,
+      "",
+    ].join("\n");
+
+    const loaded = spawnSync("git", ["update-index", "--index-info"], {
+      cwd: root,
+      encoding: "utf8",
+      input: indexInfo,
+    });
+    assert.equal(loaded.status, 0, "could not seed conflicted index stages");
+
+    const beforeUnmerged = unmergedEntries(root, ".githooks/pre-commit");
+    assert.equal(
+      beforeUnmerged.trim().split("\n").length,
+      3,
+      "index should hold stages 1, 2, and 3 before running the gate",
+    );
+
+    const checkRun = await captureStderr(() => check(root));
+    assert.equal(checkRun.result, false);
+    assert.match(checkRun.stderr, /unresolved index conflicts/u);
+    assert.match(checkRun.stderr, /\.githooks\/pre-commit \(stages 1, 2, 3\)/u);
+
+    const fixRun = await captureStderr(() => fix(root));
+    assert.equal(fixRun.result, false);
+    assert.match(fixRun.stderr, /unresolved index conflicts/u);
+    assert.match(fixRun.stderr, /\.githooks\/pre-commit \(stages 1, 2, 3\)/u);
+    assert.equal(
+      unmergedEntries(root, ".githooks/pre-commit"),
+      beforeUnmerged,
+      "fix must leave conflicted index entries intact instead of running --cacheinfo",
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

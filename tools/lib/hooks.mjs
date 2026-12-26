@@ -57,6 +57,10 @@ const HOOKS_DIRECTORY = ".githooks";
 // `100644`, and it means the same thing here as it does anywhere else: not executable.
 const EXECUTABLE_MODE = "100755";
 
+// The index stage Git records for a resolved entry. Stages `1`, `2`, and `3` belong to an
+// in-progress merge or rebase conflict and must never be flattened by `--cacheinfo`.
+const NORMAL_STAGE = "0";
+
 // The first line a file needs for the kernel to know how to start it. Git hands the rest to `sh`,
 // and the shebang says so.
 const SHEBANG = "#!/bin/sh";
@@ -97,6 +101,7 @@ async function verify(root) {
   const found = await askGit(root);
 
   assertThereAreHooks(found);
+  assertNoConflictedHooks(found);
 
   const broken = found.map((hook) => problemWith(hook, root)).filter((problem) => problem !== null);
 
@@ -136,6 +141,7 @@ async function repair(root) {
   const found = await askGit(root);
 
   assertThereAreHooks(found);
+  assertNoConflictedHooks(found);
 
   const missingBit = found.filter((hook) => hook.mode !== EXECUTABLE_MODE);
 
@@ -222,6 +228,48 @@ function assertThereAreHooks(found) {
 }
 
 /**
+ * Refuses any tracked hook that holds non-zero index stages (an unresolved merge or rebase
+ * conflict).
+ *
+ * `git ls-files --stage` returns every stage in the index (`1` base, `2` ours, `3` theirs) when a
+ * path is conflicted. Passing one of those entries to `git update-index --cacheinfo` would collapse
+ * the conflict stages into stage `0`, so both `check` and `fix` refuse conflicted hooks up front.
+ *
+ * @param {Array<{relative: string, stage: string}>} found What Git reported.
+ */
+function assertNoConflictedHooks(found) {
+  const conflicted = found.filter((hook) => hook.stage !== NORMAL_STAGE);
+
+  if (conflicted.length === 0) {
+    return;
+  }
+
+  /** @type {Map<string, string[]>} */
+  const stagesByPath = new Map();
+  for (const hook of conflicted) {
+    const stages = stagesByPath.get(hook.relative) ?? [];
+    stages.push(hook.stage);
+    stagesByPath.set(hook.relative, stages);
+  }
+
+  const details = [...stagesByPath.entries()]
+    .map(([relative, stages]) => {
+      const label = stages.length === 1 ? `stage ${stages[0]}` : `stages ${stages.join(", ")}`;
+      return `  - ${relative} (${label})\n`;
+    })
+    .join("");
+
+  throw new Error(
+    `gate: ${stagesByPath.size} hook(s) under ${HOOKS_DIRECTORY}/ have unresolved index conflicts:\n` +
+      `${details}\n` +
+      `    Non-zero index stages (1, 2, 3) mean a merge or rebase conflict is still in progress,\n` +
+      `    and repairing the mode would collapse those conflict entries into stage ${NORMAL_STAGE}.\n\n` +
+      `    Resolve the conflict under ${HOOKS_DIRECTORY}/ and stage the resolved file first, then\n` +
+      `    run \`npm run check\` or \`npm run fix\` again.`,
+  );
+}
+
+/**
  * Says that nothing here needed doing, naming how many hooks that was.
  *
  * @param {number} count How many hooks Git tracks.
@@ -233,13 +281,14 @@ function report(count) {
 }
 
 /**
- * Asks Git which hook files this repository tracks, and what mode the index holds each at.
+ * Asks Git which hook files this repository tracks, and what mode and stage the index holds each at.
  *
- * `--stage 0` is what makes the answer about one entry rather than about a merge in progress, where
- * a conflicted path has an entry per stage and the modes can disagree.
+ * `git ls-files --stage` returns every stage in the index (`0` for normal entries, `1`–`3` for
+ * unmerged conflict entries); `verify` and `repair` explicitly refuse any stage other than `"0"`
+ * via `assertNoConflictedHooks`.
  *
  * @param {string} root Workspace root.
- * @returns {Promise<Array<{relative: string, mode: string}>>} One entry per tracked hook.
+ * @returns {Promise<Array<{relative: string, mode: string, object: string, stage: string}>>} One entry per index record.
  */
 async function askGit(root) {
   const records = await captureUntrimmed(root, "git", [
@@ -262,14 +311,17 @@ async function askGit(root) {
  * the same reason `eol` asks the same question the same way.
  *
  * @param {string} records NUL-separated records, as `git ls-files` printed them.
- * @returns {Array<{relative: string, mode: string}>} One entry per tracked hook.
+ * @returns {Array<{relative: string, mode: string, object: string, stage: string}>} One entry per index record.
  */
 export function parseAll(records) {
   return records
     .split("\0")
     .filter((record) => record !== "")
     .map(parse)
-    .sort((left, right) => left.relative.localeCompare(right.relative));
+    .sort(
+      (left, right) =>
+        left.relative.localeCompare(right.relative) || left.stage.localeCompare(right.stage),
+    );
 }
 
 /**
@@ -283,10 +335,11 @@ export function parseAll(records) {
  *
  * The object name is read and carried although only `fix` uses it, because it is the same record:
  * reading the mode out of it and looking the name up again later would be two questions asked of Git
- * where one record answers both.
+ * where one record answers both. The stage is carried so callers can reject unmerged conflict
+ * entries rather than treating them as resolved hooks.
  *
  * @param {string} record One record.
- * @returns {{relative: string, mode: string, object: string}} What it says.
+ * @returns {{relative: string, mode: string, object: string, stage: string}} What it says.
  */
 export function parse(record) {
   const tab = record.indexOf("\t");
@@ -297,9 +350,15 @@ export function parse(record) {
     );
   }
 
-  const [mode, object] = record.slice(0, tab).split(/\s+/);
+  const [mode, object, stage] = record.slice(0, tab).split(/\s+/);
+  if (!mode || !object || !stage) {
+    throw new Error(
+      `gate: \`git ls-files --stage\` printed an incomplete record: ${record}\n\n    Expected ` +
+        `a mode, an object name and a stage before the tab.`,
+    );
+  }
 
-  return { relative: record.slice(tab + 1), mode, object };
+  return { relative: record.slice(tab + 1), mode, object, stage };
 }
 
 /**
