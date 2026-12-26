@@ -115,9 +115,13 @@ recorded in the header comment of `tools/gate.mjs`.
 - **`.cargo/config.toml`, `.cargo/esp-config.toml`, and `.cargo/local.toml`:** `.cargo/config.toml`
   holds the generated target, runners, build flags, and `include` directives pulling in both
   `.cargo/esp-config.toml` (tracked defaults: `DEFMT_LOG`, `EVENTS_API_HOST`, `EVENTS_API_PORT`) and
-  `.cargo/local.toml` (untracked secrets: `WIFI_SSID`, `WIFI_PASSWORD`, plus any local overrides).
-  Measured precedence: shell environment variables win over both files, and `.cargo/local.toml` wins
-  over `.cargo/esp-config.toml`.
+  `.cargo/local.toml` (untracked secrets: `WIFI_SSID`, `WIFI_PASSWORD`, plus any local overrides;
+  values compiled from `.cargo/local.toml` are embedded into the flash image). Measured precedence:
+  shell environment variables win over both files, and `.cargo/local.toml` wins over
+  `.cargo/esp-config.toml`.
+- **`esp-config` crate options:** Espressif crates expose additional build-time configuration
+  through environment variables documented in their linked "Additional configuration" sections, and
+  `esp-config` provides a CLI for inspecting and setting those options.
 - **`option_env!` fallbacks:** `src/report.rs` keeps `option_env!` fallbacks so CI and the gate
   compile with an empty `.cargo/local.toml` and even if `esp-generate` drops keys from
   `.cargo/esp-config.toml`.
