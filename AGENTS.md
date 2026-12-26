@@ -56,6 +56,7 @@ requirement and needs no host triple. The full argument is in the header comment
 ### Focused runs
 
 ```sh
+node tools/gate.mjs check <step...> # run a subset of gate steps in canonical order (local only)
 cargo build                  # the chip, because .cargo/config.toml says so
 cargo run                    # build, flash and monitor over the USB bootloader
 cargo clippy                 # what the gate's clippy step runs
