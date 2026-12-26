@@ -196,7 +196,8 @@ Each concern has one owner so two tools never disagree on the same file:
 - **Line endings:** `.gitattributes` decides line endings. Set `core.safecrlf=true` locally; `fix`
   assumes it.
 - **Spelling:** `cspell` enforces American English across every tracked file; change British
-  spellings instead of adding them to `project-words.txt`.
+  spellings instead of adding them to `project-words.txt`. Add a word there only if it is a real
+  domain term and no dictionary in `cspell.jsonc` covers the domain.
 
 ## How a change reaches `main`
 
@@ -346,6 +347,3 @@ commit body only makes sense with the transcript open, the body is wrong.**
   needs CRLF — are in comments because they were checked. If a number or a claim in a comment moves,
   update it in the same commit, and prefer a sentence about the mechanism over a number that will
   not hold.
-- `cspell` runs over every tracked file, and the repository is **American English only**. A British
-  spelling gets changed, not added to `project-words.txt`. Add a word there only if it is a real
-  domain term and no dictionary in `cspell.jsonc` covers the domain.
