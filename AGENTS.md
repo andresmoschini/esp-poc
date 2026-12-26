@@ -14,6 +14,7 @@ file this points at.
 npm run setup    # installs the Node tooling the gate needs
 npm run check    # the whole gate — what CI runs, and what you run before committing
 npm run fix      # every fixer, in the one order that works; run before check
+npm run verify   # runs fix, then check (local/agent shortcut; CI and pre-commit run check)
 ```
 
 - **Never add a check outside `npm run check`.** `.github/workflows/ci.yml` says so in its first

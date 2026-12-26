@@ -9,14 +9,18 @@ in [AGENTS.md](AGENTS.md); this is the process around them.
 ```sh
 npm run fix                         # every fixer, in the one order that works
 npm run check                       # the whole gate — the same thing CI runs
+npm run verify                      # runs fix, then check (local/agent shortcut; CI and pre-commit run check)
 node tools/gate.mjs check <step...> # a subset of gate steps in canonical order (local only)
 ```
 
-`fix` rewrites files, so read the diff. `check` is read-only. Passing step names to `check`
-(`node tools/gate.mjs check <step...>` or `npm run check -- <step...>`) runs only those steps in
-their canonical `GATE` order, lists the skipped steps, and warns that a partial run does not replace
-the full gate. Both refuse to start until the Node tooling matches `package-lock.json`, so a fresh
-clone begins with `npm run setup`.
+`fix` rewrites files, so read the diff. `check` is read-only. Locally, `npm run verify` runs `fix`
+followed by `check` (short-circuiting only on missing or stale Node tooling, so `check` still
+surfaces every remaining failure after an unfixable error) and returns non-zero if either phase
+fails. Passing step names to `check` (`node tools/gate.mjs check <step...>` or
+`npm run check -- <step...>`) runs only those steps in their canonical `GATE` order, lists the
+skipped steps, and warns that a partial run does not replace the full gate. `check`, `fix`, and
+`verify` refuse to start until the Node tooling matches `package-lock.json`, so a fresh clone begins
+with `npm run setup`.
 
 The `pre-commit` hook runs `npm run check`, and the `commit-msg` hook checks the message against
 commitlint. Both are in `.githooks/`; [The hooks](#the-hooks) says how they get installed, what they

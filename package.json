@@ -10,7 +10,8 @@
   "scripts": {
     "setup": "node tools/gate.mjs setup",
     "check": "node tools/gate.mjs check",
-    "fix": "node tools/gate.mjs fix"
+    "fix": "node tools/gate.mjs fix",
+    "verify": "node tools/gate.mjs verify"
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.2",

@@ -452,7 +452,7 @@ export function usesNodeTooling(steps) {
 }
 
 /**
- * Refuses extra CLI arguments on commands that accept none, so invocations such as `fix prettier`
+ * Refuses extra CLI arguments on commands that accept none, so invocations such as `verify prettier`
  * fail loudly instead of silently running the full suite.
  *
  * @param {string} command Command name.
@@ -486,6 +486,8 @@ async function main() {
       return runGate(extraArgs);
     case "fix":
       return hasUnexpectedArgs("fix", extraArgs) ? 1 : runFix();
+    case "verify":
+      return hasUnexpectedArgs("verify", extraArgs) ? 1 : runVerify();
     case "setup":
       return hasUnexpectedArgs("setup", extraArgs) ? 1 : runSetup();
     case undefined:
@@ -607,6 +609,35 @@ async function runFix() {
       `${remaining.join(", ")}\n`,
   );
   return 1;
+}
+
+/**
+ * Runs `fix` followed by `check`, propagating a non-zero exit code if either fails.
+ *
+ * Short-circuits before running either phase only when the Node tooling is missing or stale, so
+ * the operator does not see the same stale-tooling banner twice. Otherwise `check` still runs
+ * after a failing fixer (for example, an unfixable lint rule) so one pass reports every problem
+ * across the gate.
+ *
+ * @param {() => Promise<number>} [fixFn] Fix runner (overridable in tests).
+ * @param {() => Promise<number>} [checkFn] Check runner (overridable in tests).
+ * @param {() => string | undefined} [toolingStateFn] Tooling guard (overridable in tests).
+ * @returns {Promise<number>} The process exit code.
+ */
+export async function runVerify(
+  fixFn = runFix,
+  checkFn = runGate,
+  toolingStateFn = () => nodeToolingState(workspaceRoot()),
+) {
+  const problem = toolingStateFn();
+  if (problem !== undefined) {
+    reportStaleTooling(problem, "Nothing was verified");
+    return 1;
+  }
+
+  const fixCode = await fixFn();
+  const checkCode = await checkFn();
+  return checkCode !== 0 ? checkCode : fixCode;
 }
 
 /**
@@ -749,10 +780,11 @@ function printUsage() {
   console.log("  setup            Install the Node tooling the gate needs, from package-lock.json");
   console.log("  fix              Run every step of the gate that can fix what it finds");
   console.log("  check [step...]  Run every quality gate step (or only the named steps)");
+  console.log("  verify           Run `fix` followed by `check` (local/agent shortcut)");
   console.log("  help             Show this message");
   console.log();
   console.log(`Steps: ${GATE.map((step) => step.name).join(", ")}`);
   console.log();
   console.log("Every command above is also an npm script: `npm run setup`, `npm run fix`,");
-  console.log("`npm run check`.");
+  console.log("`npm run check`, `npm run verify`.");
 }

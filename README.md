@@ -389,6 +389,7 @@ the tree, and the test that used to pin it went with the code it was testing.
 npm run setup    # installs the Node tooling the gate needs
 npm run check    # the whole gate — what CI runs, and what you run before committing
 npm run fix      # every fixer, in the one order that works; run before check
+npm run verify   # runs fix, then check (local/agent shortcut)
 ```
 
 `tools/gate.mjs` is the single entry point, and `.github/workflows/ci.yml` runs `npm run check` and

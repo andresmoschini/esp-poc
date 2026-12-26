@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { CHIPS } from "./lib/chip.mjs";
-import { FIX, GATE, selectGateSteps, usesNodeTooling } from "./gate.mjs";
+import { FIX, GATE, runVerify, selectGateSteps, usesNodeTooling } from "./gate.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -213,6 +213,7 @@ test("the gate's answer is the process's exit code", async () => {
     "`gate.mjs help` should succeed, and say so through its exit code",
   );
   assert.match(settled.stdout, /check \[step\.\.\.\]/u);
+  assert.match(settled.stdout, /\bverify\b/u);
   assert.match(settled.stdout, /Steps:/u);
 
   const refused = spawnSync(
@@ -278,8 +279,8 @@ test("check [step...] runs a partial subset with warning and rejects unknown ste
   assert.match(unknown.stderr, /Available steps:/u);
 });
 
-test("fix and setup reject unexpected CLI arguments", () => {
-  for (const command of ["fix", "setup"]) {
+test("fix, verify and setup reject unexpected CLI arguments", () => {
+  for (const command of ["fix", "verify", "setup"]) {
     const result = spawnSync(
       process.execPath,
       [path.join(ROOT, "tools", "gate.mjs"), command, "prettier"],
@@ -292,4 +293,83 @@ test("fix and setup reject unexpected CLI arguments", () => {
       new RegExp(`\`${command}\` takes no arguments \\(got: prettier\\)`, "u"),
     );
   }
+});
+
+test("verify runs fix followed by check and propagates non-zero exit codes", async () => {
+  const freshTooling = () => undefined;
+
+  const order = [];
+  const ok = await runVerify(
+    () => {
+      order.push("fix");
+      return Promise.resolve(0);
+    },
+    () => {
+      order.push("check");
+      return Promise.resolve(0);
+    },
+    freshTooling,
+  );
+  assert.equal(ok, 0);
+  assert.deepEqual(order, ["fix", "check"]);
+
+  const fixFailedOrder = [];
+  const fixFailed = await runVerify(
+    () => {
+      fixFailedOrder.push("fix");
+      return Promise.resolve(1);
+    },
+    () => {
+      fixFailedOrder.push("check");
+      return Promise.resolve(0);
+    },
+    freshTooling,
+  );
+  assert.equal(fixFailed, 1);
+  assert.deepEqual(fixFailedOrder, ["fix", "check"]);
+
+  const bothFailedOrder = [];
+  const bothFailed = await runVerify(
+    () => {
+      bothFailedOrder.push("fix");
+      return Promise.resolve(1);
+    },
+    () => {
+      bothFailedOrder.push("check");
+      return Promise.resolve(2);
+    },
+    freshTooling,
+  );
+  assert.equal(bothFailed, 2);
+  assert.deepEqual(bothFailedOrder, ["fix", "check"]);
+
+  const checkFailedOrder = [];
+  const checkFailed = await runVerify(
+    () => {
+      checkFailedOrder.push("fix");
+      return Promise.resolve(0);
+    },
+    () => {
+      checkFailedOrder.push("check");
+      return Promise.resolve(2);
+    },
+    freshTooling,
+  );
+  assert.equal(checkFailed, 2);
+  assert.deepEqual(checkFailedOrder, ["fix", "check"]);
+
+  const staleOrder = [];
+  const stale = await runVerify(
+    () => {
+      staleOrder.push("fix");
+      return Promise.resolve(0);
+    },
+    () => {
+      staleOrder.push("check");
+      return Promise.resolve(0);
+    },
+    () => "gate: the Node tooling is not installed.",
+  );
+  assert.equal(stale, 1);
+  assert.deepEqual(staleOrder, []);
 });
