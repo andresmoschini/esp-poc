@@ -9,10 +9,15 @@
   "enabledManagers": ["cargo", "npm", "github-actions", "nvm"],
   "minimumReleaseAge": "7 days",
   "lockFileMaintenance": {
-    "enabled": true,
-    "automerge": true
+    "enabled": true
   },
   "packageRules": [
+    {
+      "description": "Automerge npm lock file maintenance after CI passes",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "automerge": true
+    },
     {
       "description": "Automerge patch updates after CI passes",
       "matchUpdateTypes": ["patch"],
@@ -39,6 +44,12 @@
       "description": "Group GitHub Actions updates",
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Group Cargo updates and require manual review / hardware verification",
+      "matchManagers": ["cargo"],
+      "groupName": "Cargo dependencies",
+      "automerge": false
     }
   ]
 }

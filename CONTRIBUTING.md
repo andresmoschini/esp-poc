@@ -105,8 +105,9 @@ Ask before adding any dependency (Cargo crate or npm package). When one is agree
   (`ignore-scripts=true`).
 - **Prefer a version published at least 7 days ago** so a bad release has had time to be noticed.
   `renovate.json` encodes the same 7-day minimum release age across `cargo`, `npm`,
-  `github-actions`, and `nvm`, and merges automatically only patch updates and minor updates on
-  `>=1.0.0` dependencies once CI passes.
+  `github-actions`, and `nvm`. It merges automatically only patch updates, minor updates on
+  `>=1.0.0` dependencies, and `npm` lockfile maintenance once CI passes; `cargo` updates (including
+  `Cargo.lock` maintenance) are grouped and require manual review and hardware verification.
 - **Keep `tools/` dependency-free.** A tool guarding the project's dependency policy must not be the
   first thing to bend it; everything under `tools/` uses Node built-ins only.
 
