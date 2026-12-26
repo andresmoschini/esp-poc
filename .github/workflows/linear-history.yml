@@ -1,0 +1,46 @@
+# A pull request's commits are rebased onto their base, never merged into it. This is the CI half of
+# the `pre-merge-commit` hook, which only runs where the hooks are installed.
+#
+# Like commit messages (see commitlint.yml), history is not in the tree, so it is not a gate step:
+# it needs the range of commits a pull request adds. The range ends at the pull request's own head,
+# not at `HEAD`, because on this event `HEAD` is the synthetic merge GitHub makes for the checkout.
+# The base is the pull request's base branch, which for a stacked pull request is the branch below it.
+name: Linear history
+
+on:
+  pull_request:
+    # Include `edited` so changing a stacked pull request's base branch re-checks against the new
+    # base even when no new commits are pushed afterward.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  no-merge-commits:
+    name: No merge commits
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The base has to be present as a ref, not a shallow boundary.
+          fetch-depth: 0
+          # Only commit parentage is needed; skip downloading historical blobs.
+          filter: blob:none
+
+      - name: Refuse merge commits in the commits this pull request adds
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          merges=$(git log --merges --format='%h %s' "origin/$BASE..$HEAD_SHA")
+          if [ -n "$merges" ]; then
+            echo "Merge commits found; rebase the branch onto its base instead:"
+            echo "$merges"
+            exit 1
+          fi

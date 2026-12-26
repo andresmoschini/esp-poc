@@ -389,6 +389,7 @@ the tree, and the test that used to pin it went with the code it was testing.
 npm run setup    # installs the Node tooling the gate needs
 npm run check    # the whole gate — what CI runs, and what you run before committing
 npm run fix      # every fixer, in the one order that works; run before check
+npm run verify   # runs fix, then check (local/agent shortcut)
 ```
 
 `tools/gate.mjs` is the single entry point, and `.github/workflows/ci.yml` runs `npm run check` and
@@ -500,7 +501,7 @@ for.
 | `.cargo/esp-config.toml`            | the build-time configuration: log filter and which API, tracked                 |
 | `.cargo/local.toml`                 | yours: the Wi-Fi credentials and any API override, untracked by design          |
 | `cspell.jsonc`, `project-words.txt` | the spell checker's dictionaries                                                |
-| `.claude/git-hooks/`                | the gate and commitlint, run before a commit is created                         |
+| `.githooks/`                        | the gate and commitlint, run before a commit is created                         |
 | `.opencode/plugins/`                | what installs those hooks from a session, and stamps the commit with it         |
 
 ## Regenerating

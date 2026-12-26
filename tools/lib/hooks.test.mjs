@@ -17,7 +17,7 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 
-import { fix, parse, parseAll, problemWith } from "./hooks.mjs";
+import { check, fix, parse, parseAll, problemWith } from "./hooks.mjs";
 
 // The object name a fabricated record carries. `fix` hands it back to `git update-index
 // --cacheinfo`, so it has to be a name rather than an omission.
@@ -25,7 +25,7 @@ const OBJECT = "6b2c1d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0";
 
 // A record as `git ls-files --stage` prints one: mode, object name, stage, a tab, and the path. The
 // tab has to be after three fields for the record to be one at all.
-const record = (mode, relative) => `${mode} ${OBJECT} 0\t${relative}`;
+const record = (mode, relative, stage = "0") => `${mode} ${OBJECT} ${stage}\t${relative}`;
 
 /**
  * A temporary workspace holding one hook file.
@@ -88,47 +88,129 @@ function modeInIndex(root, relative) {
   return record === undefined ? null : record.split(/\s+/u)[0];
 }
 
+/**
+ * Writes a blob into a temporary Git repository's object database and returns its hash.
+ *
+ * @param {string} root Repository root.
+ * @param {string} contents Blob bytes as UTF-8 text.
+ * @returns {string} The Git object hash.
+ */
+function hashBlob(root, contents) {
+  const hashed = spawnSync("git", ["hash-object", "-w", "--stdin"], {
+    cwd: root,
+    encoding: "utf8",
+    input: contents,
+  });
+
+  assert.equal(hashed.status, 0, "could not hash a blob for the test index");
+  return hashed.stdout.trim();
+}
+
+/**
+ * Unmerged index entries Git reports for a path.
+ *
+ * @param {string} root Repository root.
+ * @param {string} relative Path, relative to the root.
+ * @returns {string} Raw `git ls-files --unmerged` output.
+ */
+function unmergedEntries(root, relative) {
+  const listed = spawnSync("git", ["ls-files", "--unmerged", "--", relative], {
+    cwd: root,
+    encoding: "utf8",
+  });
+
+  assert.equal(listed.status, 0, "could not read unmerged index entries");
+  return listed.stdout;
+}
+
+/**
+ * Runs an async step while capturing what it writes to `process.stderr`.
+ *
+ * @template T
+ * @param {() => Promise<T>} action Step to execute.
+ * @returns {Promise<{result: T, stderr: string}>} The step's return value and captured stderr.
+ */
+async function captureStderr(action) {
+  let stderr = "";
+  const originalWrite = process.stderr.write.bind(process.stderr);
+
+  /**
+   * @param {string | Uint8Array} chunk Chunk written to stderr.
+   * @returns {boolean} Always true for the in-memory capture.
+   */
+  const intercept = (chunk) => {
+    stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  };
+
+  process.stderr.write = /** @type {typeof process.stderr.write} */ (intercept);
+  try {
+    const result = await action();
+    return { result, stderr };
+  } finally {
+    process.stderr.write = originalWrite;
+  }
+}
+
 // --- Parsing what Git printed --------------------------------------------------
 
 // Two hooks and two records, which is the shape the step sees on a healthy checkout. `-z` is what
 // keeps a record intact, so the parse is over a NUL-separated string rather than over lines.
 test("every tracked hook is read out of the records", () => {
   const found = parseAll(
-    [
-      record("100755", ".claude/git-hooks/pre-commit"),
-      record("100755", ".claude/git-hooks/commit-msg"),
-    ].join("\0"),
+    [record("100755", ".githooks/pre-commit"), record("100755", ".githooks/commit-msg")].join("\0"),
   );
 
   assert.deepEqual(found, [
     {
-      relative: ".claude/git-hooks/commit-msg",
+      relative: ".githooks/commit-msg",
       mode: "100755",
       object: OBJECT,
+      stage: "0",
     },
-    { relative: ".claude/git-hooks/pre-commit", mode: "100755", object: OBJECT },
+    { relative: ".githooks/pre-commit", mode: "100755", object: OBJECT, stage: "0" },
+  ]);
+});
+
+// Conflict entries carry stages `1` (base), `2` (ours), and `3` (theirs). Keeping the stage field
+// on parsed records is what lets both `check` and `fix` refuse conflicted hooks instead of
+// flattening them.
+test("conflict stages are preserved by parse and sorted deterministically by parseAll", () => {
+  assert.equal(parse(record("100644", ".githooks/pre-commit", "1")).stage, "1");
+  assert.equal(parse(record("100644", ".githooks/pre-commit", "2")).stage, "2");
+  assert.equal(parse(record("100755", ".githooks/pre-commit", "3")).stage, "3");
+
+  const found = parseAll(
+    [
+      record("100755", ".githooks/pre-commit", "3"),
+      record("100644", ".githooks/pre-commit", "1"),
+      record("100644", ".githooks/pre-commit", "2"),
+    ].join("\0"),
+  );
+
+  assert.deepEqual(found, [
+    { relative: ".githooks/pre-commit", mode: "100644", object: OBJECT, stage: "1" },
+    { relative: ".githooks/pre-commit", mode: "100644", object: OBJECT, stage: "2" },
+    { relative: ".githooks/pre-commit", mode: "100755", object: OBJECT, stage: "3" },
   ]);
 });
 
 // The object name is what `fix` hands back to `git update-index --cacheinfo`, so a record that lost
 // it would leave the fixer with no way to write an entry that changes only the mode.
 test("the object name is read out of the record", () => {
-  assert.equal(parse(record("100644", ".claude/git-hooks/pre-commit")).object, OBJECT);
+  assert.equal(parse(record("100644", ".githooks/pre-commit")).object, OBJECT);
 });
 
 // The records come back sorted, so the failure a run prints is in the same order every time rather
 // than in whatever order the filesystem happened to answer in.
 test("the hooks come back sorted by path", () => {
   const found = parseAll(
-    [
-      record("100755", ".claude/git-hooks/pre-commit"),
-      record("100755", ".claude/git-hooks/commit-msg"),
-    ].join("\0"),
+    [record("100755", ".githooks/pre-commit"), record("100755", ".githooks/commit-msg")].join("\0"),
   );
 
   assert.deepEqual(
     found.map((hook) => hook.relative),
-    [".claude/git-hooks/commit-msg", ".claude/git-hooks/pre-commit"],
+    [".githooks/commit-msg", ".githooks/pre-commit"],
   );
 });
 
@@ -149,9 +231,9 @@ test("a record with no path in it is refused", () => {
 // A path is whatever follows the tab, spaces included. Splitting a record on whitespace instead is
 // what would break on a directory holding a space in its name, and `git ls-files` is quoting nothing.
 test("a path holding a space survives the parse", () => {
-  const found = parse(record("100755", ".claude/git-hooks/a hook with spaces"));
+  const found = parse(record("100755", ".githooks/a hook with spaces"));
 
-  assert.equal(found.relative, ".claude/git-hooks/a hook with spaces");
+  assert.equal(found.relative, ".githooks/a hook with spaces");
   assert.equal(found.mode, "100755");
 });
 
@@ -160,10 +242,10 @@ test("a path holding a space survives the parse", () => {
 // The one this step was written for: the index says Git will not run it, however executable the
 // working-tree copy looks. Windows is where this is produced, because it has no bit to record.
 test("a hook the index does not hold executable is reported", () => {
-  const root = workspaceWith(".claude/git-hooks/pre-commit", RUNNABLE);
+  const root = workspaceWith(".githooks/pre-commit", RUNNABLE);
 
   try {
-    const problem = problemWith({ relative: ".claude/git-hooks/pre-commit", mode: "100644" }, root);
+    const problem = problemWith({ relative: ".githooks/pre-commit", mode: "100644" }, root);
 
     assert.match(problem, /100644 in the index, so Git will not run it/);
   } finally {
@@ -174,10 +256,10 @@ test("a hook the index does not hold executable is reported", () => {
 // The other failure, and it is independent of the mode: a file can be executable in the index and
 // still have no interpreter, which an edit that dropped the first line would leave behind.
 test("a hook with no interpreter line is reported even when it is executable", () => {
-  const root = workspaceWith(".claude/git-hooks/pre-commit", "exec npm run check\n");
+  const root = workspaceWith(".githooks/pre-commit", "exec npm run check\n");
 
   try {
-    const problem = problemWith({ relative: ".claude/git-hooks/pre-commit", mode: "100755" }, root);
+    const problem = problemWith({ relative: ".githooks/pre-commit", mode: "100755" }, root);
 
     assert.match(problem, /no interpreter to run it with/);
   } finally {
@@ -188,13 +270,10 @@ test("a hook with no interpreter line is reported even when it is executable", (
 // The honest answer for both: nothing is wrong, and the check says so rather than passing silently
 // on a file it never opened.
 test("a runnable hook has no problem", () => {
-  const root = workspaceWith(".claude/git-hooks/commit-msg", RUNNABLE);
+  const root = workspaceWith(".githooks/commit-msg", RUNNABLE);
 
   try {
-    assert.equal(
-      problemWith({ relative: ".claude/git-hooks/commit-msg", mode: "100755" }, root),
-      null,
-    );
+    assert.equal(problemWith({ relative: ".githooks/commit-msg", mode: "100755" }, root), null);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -206,7 +285,7 @@ test("a tracked hook that is not on disk is reported", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "esp-poc-hooks-"));
 
   try {
-    const problem = problemWith({ relative: ".claude/git-hooks/pre-commit", mode: "100755" }, root);
+    const problem = problemWith({ relative: ".githooks/pre-commit", mode: "100755" }, root);
 
     assert.match(problem, /tracked but could not be read/);
   } finally {
@@ -221,13 +300,10 @@ test("a tracked hook that is not on disk is reported", () => {
 // and it is why the `eol` step exists. Reading the line has to tolerate the ending Git is about to
 // convert anyway, or the check fails on every fresh clone there.
 test("a CRLF line ending does not make a good hook look broken", () => {
-  const root = workspaceWith(".claude/git-hooks/pre-commit", "#!/bin/sh\r\nexec npm run check\r\n");
+  const root = workspaceWith(".githooks/pre-commit", "#!/bin/sh\r\nexec npm run check\r\n");
 
   try {
-    assert.equal(
-      problemWith({ relative: ".claude/git-hooks/pre-commit", mode: "100755" }, root),
-      null,
-    );
+    assert.equal(problemWith({ relative: ".githooks/pre-commit", mode: "100755" }, root), null);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -239,17 +315,17 @@ test("a CRLF line ending does not make a good hook look broken", () => {
 // however executable the working-tree copy looks, so the step has something to repair on exactly the
 // platform where the hook is most likely to be added.
 test("the fixer sets the bit Git's index is missing", async () => {
-  const root = repositoryWith(".claude/git-hooks/pre-commit", RUNNABLE);
+  const root = repositoryWith(".githooks/pre-commit", RUNNABLE);
 
   try {
-    spawnSync("git", ["add", ".claude/git-hooks/pre-commit"], { cwd: root });
+    spawnSync("git", ["add", ".githooks/pre-commit"], { cwd: root });
 
-    const before = modeInIndex(root, ".claude/git-hooks/pre-commit");
+    const before = modeInIndex(root, ".githooks/pre-commit");
     assert.ok(before === "100644" || before === "100755", "`git add` recorded a mode to repair");
 
     await fix(root);
 
-    assert.equal(modeInIndex(root, ".claude/git-hooks/pre-commit"), "100755");
+    assert.equal(modeInIndex(root, ".githooks/pre-commit"), "100755");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -260,26 +336,26 @@ test("the fixer sets the bit Git's index is missing", async () => {
 // revision after `fix` — `git update-index --chmod=+x <path>` does not, which is measured in
 // `tools/lib/hooks.mjs` and is why the fixer uses `--cacheinfo` instead.
 test("the fixer changes the mode without staging the file's contents", async () => {
-  const root = repositoryWith(".claude/git-hooks/pre-commit", RUNNABLE);
+  const root = repositoryWith(".githooks/pre-commit", RUNNABLE);
 
   try {
-    spawnSync("git", ["add", ".claude/git-hooks/pre-commit"], { cwd: root });
+    spawnSync("git", ["add", ".githooks/pre-commit"], { cwd: root });
 
     const edited = `${RUNNABLE}# edited\n`;
-    fs.writeFileSync(path.join(root, ".claude/git-hooks/pre-commit"), edited);
+    fs.writeFileSync(path.join(root, ".githooks/pre-commit"), edited);
 
     await fix(root);
 
-    assert.equal(modeInIndex(root, ".claude/git-hooks/pre-commit"), "100755");
+    assert.equal(modeInIndex(root, ".githooks/pre-commit"), "100755");
     assert.equal(
-      spawnSync("git", ["cat-file", "-p", ":.claude/git-hooks/pre-commit"], {
+      spawnSync("git", ["cat-file", "-p", ":.githooks/pre-commit"], {
         cwd: root,
         encoding: "utf8",
       }).stdout,
       RUNNABLE,
       "the index should still hold what was staged, not the edit",
     );
-    assert.equal(fs.readFileSync(path.join(root, ".claude/git-hooks/pre-commit"), "utf8"), edited);
+    assert.equal(fs.readFileSync(path.join(root, ".githooks/pre-commit"), "utf8"), edited);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -294,15 +370,15 @@ test("the fixer changes the mode without staging the file's contents", async () 
 // gives `100644`. So the fixer marks the file executable as well as writing the index, and this
 // asserts the outcome rather than either half of how it gets there.
 test("the bit the fixer sets survives a later add", async () => {
-  const root = repositoryWith(".claude/git-hooks/pre-commit", RUNNABLE);
+  const root = repositoryWith(".githooks/pre-commit", RUNNABLE);
 
   try {
-    spawnSync("git", ["add", ".claude/git-hooks/pre-commit"], { cwd: root });
+    spawnSync("git", ["add", ".githooks/pre-commit"], { cwd: root });
 
     await fix(root);
-    spawnSync("git", ["add", ".claude/git-hooks/pre-commit"], { cwd: root });
+    spawnSync("git", ["add", ".githooks/pre-commit"], { cwd: root });
 
-    assert.equal(modeInIndex(root, ".claude/git-hooks/pre-commit"), "100755");
+    assert.equal(modeInIndex(root, ".githooks/pre-commit"), "100755");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -311,10 +387,10 @@ test("the bit the fixer sets survives a later add", async () => {
 // A repository with nothing wrong is a pass rather than an error, and the fixer says so instead of
 // running a command per hook to discover there was no work.
 test("the fixer passes on a repository with nothing to repair", async () => {
-  const root = repositoryWith(".claude/git-hooks/pre-commit", RUNNABLE);
+  const root = repositoryWith(".githooks/pre-commit", RUNNABLE);
 
   try {
-    spawnSync("git", ["add", "--chmod=+x", ".claude/git-hooks/pre-commit"], { cwd: root });
+    spawnSync("git", ["add", "--chmod=+x", ".githooks/pre-commit"], { cwd: root });
 
     assert.equal(await fix(root), true);
   } finally {
@@ -325,13 +401,64 @@ test("the fixer passes on a repository with nothing to repair", async () => {
 // A hook with no interpreter cannot be repaired by setting a bit, and a fixer that reported success
 // on it would be the silent failure this step exists to catch. It fails rather than passing.
 test("the fixer fails on a hook it cannot repair", async () => {
-  const root = repositoryWith(".claude/git-hooks/pre-commit", "exec npm run check\n");
+  const root = repositoryWith(".githooks/pre-commit", "exec npm run check\n");
 
   try {
-    spawnSync("git", ["add", ".claude/git-hooks/pre-commit"], { cwd: root });
+    spawnSync("git", ["add", ".githooks/pre-commit"], { cwd: root });
 
     assert.equal(await fix(root), false);
-    assert.equal(modeInIndex(root, ".claude/git-hooks/pre-commit"), "100755");
+    assert.equal(modeInIndex(root, ".githooks/pre-commit"), "100755");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// During a merge or rebase conflict, `git ls-files --stage` returns stages 1/2/3 for the conflicted
+// hook. Both `check` and `fix` must refuse non-zero stages up front so `fix` never runs
+// `git update-index --cacheinfo` and collapses conflict entries into stage 0.
+test("check and fix refuse unmerged conflict stages without mutating the index", async () => {
+  const root = repositoryWith(".githooks/pre-commit", RUNNABLE);
+
+  try {
+    const base = hashBlob(root, "#!/bin/sh\necho base\n");
+    const ours = hashBlob(root, "#!/bin/sh\necho ours\n");
+    const theirs = hashBlob(root, "#!/bin/sh\necho theirs\n");
+
+    const indexInfo = [
+      `100644 ${base} 1\t.githooks/pre-commit`,
+      `100644 ${ours} 2\t.githooks/pre-commit`,
+      `100755 ${theirs} 3\t.githooks/pre-commit`,
+      "",
+    ].join("\n");
+
+    const loaded = spawnSync("git", ["update-index", "--index-info"], {
+      cwd: root,
+      encoding: "utf8",
+      input: indexInfo,
+    });
+    assert.equal(loaded.status, 0, "could not seed conflicted index stages");
+
+    const beforeUnmerged = unmergedEntries(root, ".githooks/pre-commit");
+    assert.equal(
+      beforeUnmerged.trim().split("\n").length,
+      3,
+      "index should hold stages 1, 2, and 3 before running the gate",
+    );
+
+    const checkRun = await captureStderr(() => check(root));
+    assert.equal(checkRun.result, false);
+    assert.match(checkRun.stderr, /unresolved index conflicts/u);
+    assert.match(checkRun.stderr, /\.githooks\/pre-commit \(stages 1, 2, 3\)/u);
+
+    const fixRun = await captureStderr(() => fix(root));
+    assert.equal(fixRun.result, false);
+    assert.match(fixRun.stderr, /unresolved index conflicts/u);
+    assert.match(fixRun.stderr, /\.githooks\/pre-commit \(stages 1, 2, 3\)/u);
+    assert.equal(
+      unmergedEntries(root, ".githooks/pre-commit"),
+      beforeUnmerged,
+      "fix must leave conflicted index entries intact instead of running --cacheinfo",
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "schedule:weekly",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "enabledManagers": ["cargo", "npm", "github-actions", "nvm"],
+  "minimumReleaseAge": "7 days",
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": "Automerge npm lock file maintenance after CI passes",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "automerge": true
+    },
+    {
+      "description": "Automerge patch updates after CI passes",
+      "matchUpdateTypes": ["patch"],
+      "automerge": true
+    },
+    {
+      "description": "Automerge minor updates only on >=1.0.0 dependencies (0.x minors can break)",
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": ">=1.0.0",
+      "automerge": true
+    },
+    {
+      "description": "Limit Node.js updates to LTS releases",
+      "matchDatasources": ["node-version"],
+      "versioning": "node",
+      "ignoreUnstable": true
+    },
+    {
+      "description": "Group npm tooling updates",
+      "matchManagers": ["npm"],
+      "groupName": "npm tooling"
+    },
+    {
+      "description": "Group GitHub Actions updates",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Group Cargo updates and require manual review / hardware verification",
+      "matchManagers": ["cargo"],
+      "groupName": "Cargo dependencies",
+      "automerge": false
+    }
+  ]
+}

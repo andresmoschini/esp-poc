@@ -1,0 +1,19 @@
+#!/bin/sh
+#
+# Refuses a merge commit on a working branch, so history stays linear and a branch is brought up to
+# date by rebasing. Git runs this for `git merge` and for a `git pull` that would merge without
+# stopping for conflicts; a fast-forward creates no merge commit and is not affected. Merges that
+# pause for conflict resolution or `--no-commit` skip this hook and are refused by `pre-commit`.
+#
+# `main` is exempt: that is where a reviewed branch is merged. CI backs this up for pull requests in
+# `.github/workflows/linear-history.yml`, because this hook only runs where the hooks are installed.
+
+branch=$(git symbolic-ref --quiet --short HEAD || true)
+
+if [ "$branch" = "main" ]; then
+    exit 0
+fi
+
+echo "pre-merge-commit: refusing a merge commit on '${branch:-a detached HEAD}'." >&2
+echo "  Run 'git merge --abort' first, then rebase: 'git rebase <base>' (usually 'main') or 'git pull --rebase'. See AGENTS.md, Commits and stacks." >&2
+exit 1

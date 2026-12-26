@@ -85,6 +85,17 @@ export function captureUntrimmed(root, program, args) {
 }
 
 /**
+ * Parses JSON text as a `T` — the shape the caller asserts.
+ *
+ * @template T
+ * @param {string} text Text to parse.
+ * @returns {T} The parsed value.
+ */
+export function parseJson(text) {
+  return JSON.parse(text);
+}
+
+/**
  * Prints what went wrong, the way a subprocess step would, and answers whether the step passed.
  *
  * A step written as a function of this repository's own code has no exit code to hand back, so this

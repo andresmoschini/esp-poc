@@ -1,29 +1,52 @@
 # Contributing
 
 Two files, one job each. The **README** is for arriving: what the project is, what you need, how to
-get it onto a board. This file is for changing it. The rules an agent cannot infer from the code are
-in [AGENTS.md](AGENTS.md); this is the process around them.
+get it onto a board. Rules live only in [AGENTS.md](AGENTS.md) and this file; technical reference
+lives in [docs/esp32-notes.md](docs/esp32-notes.md).
 
 ## The gate
 
 ```sh
-npm run fix      # every fixer, in the one order that works
-npm run check    # the whole gate — the same thing CI runs
+npm run fix                         # every fixer, in the one order that works
+npm run check                       # the whole gate — the same thing CI runs
+npm run verify                      # runs fix, then check (local/agent shortcut; CI and pre-commit run check)
+node tools/gate.mjs check <step...> # a subset of gate steps in canonical order (local only)
 ```
 
-`fix` rewrites files, so read the diff. `check` is read-only. Both refuse to start until the Node
-tooling matches `package-lock.json`, so a fresh clone begins with `npm run setup`.
+`fix` rewrites files, so read the diff. `check` is read-only. Locally, `npm run verify` runs `fix`
+followed by `check` (short-circuiting only on missing or stale Node tooling, so `check` still
+surfaces every remaining failure after an unfixable error) and returns non-zero if either phase
+fails. Passing step names to `check` (`node tools/gate.mjs check <step...>` or
+`npm run check -- <step...>`) runs only those steps in their canonical `GATE` order, lists the
+skipped steps, and warns that a partial run does not replace the full gate. `check`, `fix`, and
+`verify` refuse to start until the Node tooling matches `package-lock.json` _by content_, so a fresh
+clone begins with `npm run setup`. Do not work around the guard or run only the Rust half.
 
-The `pre-commit` hook runs `npm run check`, and the `commit-msg` hook checks the message against
-commitlint. Both are in `.claude/git-hooks/`; [The hooks](#the-hooks) says how they get installed,
-what they cost, and how to tell that Git is not running them at all.
+`clippy --fix` is deliberately excluded from `fix`: it rewrites code that needs a human to read the
+diff. Run it by hand:
+
+```sh
+cargo clippy --fix --workspace --allow-dirty --allow-staged -- -D warnings
+```
+
+The `pre-commit` hook runs `npm run check`, `pre-merge-commit` refuses merge commits outside `main`,
+and `commit-msg` stamps session trailers and checks the message against commitlint. All three live
+in `.githooks/`; [The hooks](#the-hooks) says how they get installed, what they cost, and how to
+tell that Git is not running them at all.
+
+Things outside the tree stay outside the gate on purpose: commit messages
+(`.github/workflows/commitlint.yml`), commit parentage (`.github/workflows/linear-history.yml`), and
+the weekly Node tooling vulnerability audit (`.github/workflows/audit.yml`, which needs the
+network).
 
 ## Adding a step to the gate
 
-Edit the `GATE` array in `tools/gate.mjs`. Nothing else: `.github/workflows/ci.yml` runs
-`npm run check` and nothing else, so the array is the single definition of green. If the new step
-can fix what it finds, add it to `FIX` as well — and read that array's comment first, because its
-order is not presentation: the fixers write the same files the gate only reads.
+Edit the `GATE` array in `tools/gate.mjs`. Never add a check outside `npm run check`:
+`.github/workflows/ci.yml` runs `npm run check` and nothing else, with no `paths-ignore`, so the
+array is the single definition of green. Do not quote the gate's step count in prose — the summary
+line reports it. If the new step can fix what it finds, add it to `FIX` as well — and read that
+array's comment first, because its order is not presentation: the fixers write the same files the
+gate only reads.
 
 The properties the array has to keep:
 
@@ -71,6 +94,23 @@ rustup toolchain install nightly-<date>
 Update the date in `rust-toolchain.toml` in a commit of its own, then run the full gate on a clean
 `target/`. A nightly bump invalidates every host artifact — the proc macros are rebuilt — and a
 stale one can fail to link rather than fail loudly, so `cargo clean` first if anything looks odd.
+`renovate.json` deliberately excludes `rust-toolchain` from `enabledManagers` so nightly pins stay
+manual.
+
+## Dependency policy
+
+Ask before adding any dependency (Cargo crate or npm package). When one is agreed:
+
+- **Pin Node tooling exactly** in `package.json` (no ranges). `package-lock.json` plus exact pins is
+  a version two people can reproduce, and `.npmrc` disables lifecycle scripts
+  (`ignore-scripts=true`).
+- **Prefer a version published at least 7 days ago** so a bad release has had time to be noticed.
+  `renovate.json` encodes the same 7-day minimum release age across `cargo`, `npm`,
+  `github-actions`, and `nvm`. It merges automatically only patch updates, minor updates on
+  `>=1.0.0` dependencies, and `npm` lockfile maintenance once CI passes; `cargo` updates (including
+  `Cargo.lock` maintenance) are grouped and require manual review and hardware verification.
+- **Keep `tools/` dependency-free.** A tool guarding the project's dependency policy must not be the
+  first thing to bend it; everything under `tools/` uses Node built-ins only.
 
 ## Re-running esp-generate
 
@@ -115,8 +155,49 @@ this repository already builds means taking two things away as well as one thing
 `[features]` and the `#[cfg]`'d block in `src/bin/main.rs` by hand; the gate builds every chip, so
 it will say if one of them no longer compiles.
 
-Run `npm run check` after generating and put back whatever it reports. The table in AGENTS.md is the
-list.
+Run `npm run check` after generating and put back whatever it reports. The numbered list above is
+what to check.
+
+Everything else is _not_ overwritten by the generator — including `tools/`, `package.json` and the
+rest of the Node tooling, `.gitattributes`, `.editorconfig`, `.prettierrc.json`, `rustfmt.toml`,
+`.commitlintrc.json`, `cspell.jsonc`, `project-words.txt`, `.githooks/`, `.agents/`, `.claude/`,
+`.opencode/`, `docs/`, and `AGENTS.md`.
+
+## Firmware and build rules
+
+Technical measurements and rationale live in [docs/esp32-notes.md](docs/esp32-notes.md). Follow
+these constraints when editing firmware or configuration:
+
+- **Bare-metal and `esp-hal`:** avoid `std` (`#![no_std]`/`#![no_main]`); prefer the stable
+  `esp-hal` surface over new `unstable` APIs; keep `esp-radio` pinned with `opt-level = 3` in both
+  profiles.
+- **TLS and entropy:** keep `mbedtls-rs` within its prebuilt feature set (do not enable features
+  that require a C/RISC-V cross-compiler); keep `TrngSource::new` off until Wi-Fi is up.
+- **HTTPS exchange:** keep `edge-http`'s `Connection` (do not reinstate a hand-written TCP read
+  loop), read the full reply before closing, and close on every exit path.
+- **Build-time configuration:** add tracked defaults to `.cargo/esp-config.toml` (not hard-coded
+  constants), and keep Wi-Fi credentials and local overrides in untracked `.cargo/local.toml` only.
+- **Host testability:** keep hardware-independent testable logic in `crates/poc-domain` and
+  hardware-dependent code in `src/`; do not simplify `test-firmware` into a plain `cargo test`;
+  update `.vscode/settings.json` whenever `[build] target` in `.cargo/config.toml` changes.
+
+## Formatting ownership
+
+Each concern has one owner so two tools never disagree on the same file:
+
+- **`.rs`:** `rustfmt` owns layout and `clippy` owns linting. Lints live in `[lints]` in
+  `Cargo.toml` (warn locally, `-D warnings` in the gate); every public item needs a doc comment. To
+  permit a lint, add it to `[lints]` in `Cargo.toml` with a reason — never suppress it at the use
+  site, because `esp-generate` overwrites source files.
+- **Markdown:** Prettier owns formatting, line width (`MD013` off), and tables (`MD060` off);
+  markdownlint owns structure and semantics.
+- **Other tracked files:** `editorconfig-checker` covers TOML and dotfiles (with `IndentSize`
+  disabled and `certs/.*\.der$` excluded in `.editorconfig-checker.json`).
+- **Line endings:** `.gitattributes` decides line endings. Set `core.safecrlf=true` locally; `fix`
+  assumes it.
+- **Spelling:** `cspell` enforces American English across every tracked file; change British
+  spellings instead of adding them to `project-words.txt`. Add a word there only if it is a real
+  domain term and no dictionary in `cspell.jsonc` covers the domain.
 
 ## How a change reaches `main`
 
@@ -141,7 +222,9 @@ requires
 hatch is available exactly when it is most convenient to reach for, and a history that sometimes
 skips the gate is a history nobody can read as evidence of anything. The cost is that a broken gate
 blocks even the fix for the broken gate until it is green, which is the right trade for a repository
-whose only claim is that its history was checked.
+whose only claim is that its history was checked. A pushed branch is not landed until a pull request
+merges, and that merge is the maintainer's — offer it and report workflow results rather than
+merging automatically.
 
 To change any of it, it is the repository's ruleset settings page — [the rules][rulesets]. The link
 is relative, so renaming or transferring the repository does not leave a stale address in this file.
@@ -156,10 +239,6 @@ that has nothing to do with the code.
 - **Conventional Commits**, enforced twice: by the `commit-msg` hook before the commit exists, and
   by commitlint over the commit range in `.github/workflows/commitlint.yml`. `fix: ...`,
   `feat: ...`, `docs: ...`, `chore: ...`.
-- **In a commit body, never let a colon-terminated word start a line.** commitlint reads `word:` at
-  line start as a footer token, splits the message there and warns that the footer has no blank line
-  before it. It is only a warning, so it lands unnoticed. Reword with an em dash, or re-wrap so the
-  word sits mid-line.
 - **The closing keyword goes in the pull request body, never in a commit message.** Only the body
   shows the link before the merge, a wrong number is an edit rather than a history rewrite, and no
   single commit is "the" one closing work that took several.
@@ -170,20 +249,28 @@ that has nothing to do with the code.
   change that touches what the firmware does says what the board or the simulator showed. "Builds"
   is not verification, and neither is a green summary line.
 
-One template, `.github/pull_request_template.md`, because this repository has one shape of change.
-Four sections; a section with nothing to say says **"None."** rather than being deleted, because a
-missing section reads as an oversight and costs the reviewer a question.
+## Pull requests and reviews
+
+Fill every section of `.github/pull_request_template.md`; write `None.` rather than deleting a
+section, because a missing section reads as an oversight and costs the reviewer a question. Any
+GitHub review or review reply published by an agent begins with `_Review by: <tool> (<model>)_` on
+its first line so human reviewers can tell which tool and model authored each pass.
 
 ## The hooks
 
-`pre-commit` runs the gate. `commit-msg` checks the message with commitlint and stamps which agent
-session produced the commit. Both live in `.claude/git-hooks/`.
+`pre-commit` rejects in-progress merge commits outside `main` and runs the gate. `pre-merge-commit`
+refuses merge commits outside `main` so working branches stay linear by rebasing (backed up for pull
+requests by `.github/workflows/linear-history.yml`). `commit-msg` checks the message with commitlint
+and stamps which agent session produced the commit. All three live in `.githooks/`.
 
-**They only run if they were installed, and a session is what installs them.** A commit made from a
-plain terminal in a clone where no session has opened runs no hooks at all, and nothing says so —
-the commit simply succeeds. That is deliberate: CI runs the same gate on every push and pull
-request, so the boundary that actually holds is there, and the hooks are in front of it. Check yours
-with `git config core.hooksPath`.
+**They only run if they were installed, and a session is what installs them.** Three `SessionStart`
+arrangements run `git config --local core.hooksPath .githooks` when an agent session opens:
+`.claude/settings.json` (Claude Code), `.agents/hooks.json` (Antigravity), and
+`.opencode/plugins/install-git-hooks.js` (OpenCode). A commit made from a plain terminal in a clone
+where no session has opened runs no hooks at all, and nothing says so — the commit simply succeeds.
+That is deliberate: CI runs the same gate on every push and pull request, so the boundary that
+actually holds is there, and the hooks are in front of it. Check yours with
+`git config core.hooksPath`.
 
 **The pre-commit hook runs the whole gate, which makes a commit the slowest thing in this
 repository, and that is the price of learning about a broken commit before it exists rather than
@@ -207,25 +294,39 @@ that is not executable in the index, or that names no interpreter, and says noth
 Windows produces that routinely: `git add` records `100644`, because there is no executable bit to
 read off the filesystem, while the working-tree copy still looks executable — so `ls` and Git
 disagree and only Git is the one that matters. The gate's `git-state` step asks Git rather than the
-filesystem, so this is a red step rather than a mystery, and `npm run fix` repairs the mode by
-writing the index rather than the file.
+filesystem, so this is a red step rather than a mystery, and `npm run fix` repairs the mode using
+`git update-index --cacheinfo` (plus `chmod 0o755`) rather than `--chmod=+x`, so edited hook
+contents are never staged unasked.
+
+### OpenCode plugins
+
+`.opencode/plugins/` holds `install-git-hooks.js` and `session-trailer.js`, which nothing in the
+gate executes:
+
+- Each plugin exports a default `{ id, setup }` object with no external bare imports (local plugin
+  bare imports resolve from this project's `node_modules`).
+- Startup log lines reach the TUI rather than `opencode.log`; inspect `opencode.log` for the
+  loader's own `loading plugin` / `failed to load plugin` entries when diagnosing load failures.
+- Checking out or rebasing these files unloads plugins until OpenCode reloads them.
 
 ### The session trailer
 
-A commit made from an agent session can carry up to three trailers, and each is a different handle
-on the same conversation rather than the same one twice.
+A commit made from an agent session can carry session trailers, and each key is a different handle
+on a conversation rather than the same one twice.
 
 - **`Claude-Resume`** holds a Claude Code session's local id. Reopen the conversation with
-  `claude --resume <id>`. The `commit-msg` hook writes it.
+  `claude --resume <id>`. The `commit-msg` hook writes it from `CLAUDE_CODE_SESSION_ID`.
 - **`Claude-Session`** holds a URL that opens a Claude Code session in a browser. Claude Code writes
   it itself when Remote Control is enabled, which is a setting outside this repository — so it is
   present sometimes and absent otherwise.
 - **`OpenCode-Session`** holds an OpenCode session's id, stamped by the same hook from the value
   `.opencode/plugins/session-trailer.js` injects as `ESP_POC_SESSION_ID`.
+- **`Antigravity-Conversation`** holds an Antigravity conversation's UUID, stamped by the same hook
+  from `ANTIGRAVITY_CONVERSATION_ID`.
 
-**They are separate keys on purpose because neither client's id resumes the other**, and one key
-whose shape depends on the client would make a commit's provenance unreadable after the fact. List
-them with:
+**They are separate keys on purpose because no client's id resumes another**, and one key whose
+shape depends on the client would make a commit's provenance unreadable after the fact. List them
+with:
 
 ```sh
 git log --format='%h %(trailers:key=Claude-Resume,valueonly)'
@@ -246,6 +347,3 @@ commit body only makes sense with the transcript open, the body is wrong.**
   needs CRLF — are in comments because they were checked. If a number or a claim in a comment moves,
   update it in the same commit, and prefer a sentence about the mechanism over a number that will
   not hold.
-- `cspell` runs over every tracked file, and the repository is **American English only**. A British
-  spelling gets changed, not added to `project-words.txt`. Add a word there only if it is a real
-  domain term and no dictionary in `cspell.jsonc` covers the domain.
