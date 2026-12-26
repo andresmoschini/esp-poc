@@ -316,11 +316,12 @@ what enforces and the document is what is wrong.
 
 ## The hooks, and the two plugins behind one of them
 
-`.githooks/{pre-commit,commit-msg}` run the gate and check the commit message. **They only run where
-a session installed them** — `git config core.hooksPath` is the check, and CI is the boundary that
-actually holds either way. `CONTRIBUTING.md`, under `The hooks`, has the trade: the `pre-commit`
-hook is this repository's slowest command by a wide margin, because the gate compiles firmware for
-two chips from a vendored `core`.
+`.githooks/{pre-commit,pre-merge-commit,commit-msg}` refuse merge commits outside `main`, run the
+gate, and check the commit message. **They only run where a session installed them** —
+`git config core.hooksPath` is the check, and CI is the boundary that actually holds either way.
+`CONTRIBUTING.md`, under `The hooks`, has the trade: the `pre-commit` hook is this repository's
+slowest command by a wide margin, because the gate compiles firmware for two chips from a vendored
+`core`.
 
 **A hook Git cannot run is invisible to every other step, and the `git-state` step is the one that
 sees it.** Git skips a hook that is not `100755` in the index or that names no interpreter, without

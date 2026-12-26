@@ -176,8 +176,10 @@ missing section reads as an oversight and costs the reviewer a question.
 
 ## The hooks
 
-`pre-commit` runs the gate. `commit-msg` checks the message with commitlint and stamps which agent
-session produced the commit. Both live in `.githooks/`.
+`pre-commit` rejects in-progress merge commits outside `main` and runs the gate. `pre-merge-commit`
+refuses merge commits outside `main` so working branches stay linear by rebasing. `commit-msg`
+checks the message with commitlint and stamps which agent session produced the commit. All three
+live in `.githooks/`.
 
 **They only run if they were installed, and a session is what installs them.** Three `SessionStart`
 arrangements run `git config --local core.hooksPath .githooks` when an agent session opens:

@@ -1,6 +1,8 @@
 #!/bin/sh
 #
-# Runs the whole quality gate before a commit is created.
+# Refuses in-progress merge commits on working branches (Git skips `pre-merge-commit` when a merge
+# stops for conflict resolution or uses `--no-commit`), then runs the whole quality gate before a
+# commit is created.
 #
 # It calls the same entry point CI calls, so what passes here passes there. If
 # this hook and CI ever disagree, one of them is invoking something other than
@@ -23,6 +25,16 @@
 # firmware for two chips from a vendored standard library, so it is measured in
 # minutes rather than seconds. Every commit pays that, and `npm run fix` first is
 # what keeps it closer to a minute than to three.
+
+merge_head=$(git rev-parse --git-path MERGE_HEAD)
+if [ -f "$merge_head" ]; then
+    branch=$(git symbolic-ref --quiet --short HEAD || true)
+    if [ "$branch" != "main" ]; then
+        echo "pre-commit: refusing a merge commit on '${branch:-a detached HEAD}'." >&2
+        echo "  Run 'git merge --abort' first, then rebase: 'git rebase <base>' (usually 'main') or 'git pull --rebase'. See AGENTS.md, Commits and stacks." >&2
+        exit 1
+    fi
+fi
 
 if ! command -v npm >/dev/null 2>&1; then
     echo "pre-commit: npm was not found on PATH." >&2
