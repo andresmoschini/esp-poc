@@ -87,7 +87,7 @@ section is the one place they are written down, and it is the section to read be
 What the generator will _not_ overwrite, and which you should keep an eye on: everything else —
 `tools/`, `package.json` and the rest of the Node tooling, `.gitattributes`, `.editorconfig`,
 `.prettierrc.json`, `rustfmt.toml`, `.commitlintrc.json`, `cspell.jsonc`, `project-words.txt`,
-`.githooks/`, `.claude/`, `.opencode/`, and this file.
+`.githooks/`, `.agents/`, `.claude/`, `.opencode/`, and this file.
 
 ## Project-specific notes
 

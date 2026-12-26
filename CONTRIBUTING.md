@@ -179,11 +179,14 @@ missing section reads as an oversight and costs the reviewer a question.
 `pre-commit` runs the gate. `commit-msg` checks the message with commitlint and stamps which agent
 session produced the commit. Both live in `.githooks/`.
 
-**They only run if they were installed, and a session is what installs them.** A commit made from a
-plain terminal in a clone where no session has opened runs no hooks at all, and nothing says so —
-the commit simply succeeds. That is deliberate: CI runs the same gate on every push and pull
-request, so the boundary that actually holds is there, and the hooks are in front of it. Check yours
-with `git config core.hooksPath`.
+**They only run if they were installed, and a session is what installs them.** Three `SessionStart`
+arrangements run `git config --local core.hooksPath .githooks` when an agent session opens:
+`.claude/settings.json` (Claude Code), `.agents/hooks.json` (Antigravity), and
+`.opencode/plugins/install-git-hooks.js` (OpenCode). A commit made from a plain terminal in a clone
+where no session has opened runs no hooks at all, and nothing says so — the commit simply succeeds.
+That is deliberate: CI runs the same gate on every push and pull request, so the boundary that
+actually holds is there, and the hooks are in front of it. Check yours with
+`git config core.hooksPath`.
 
 **The pre-commit hook runs the whole gate, which makes a commit the slowest thing in this
 repository, and that is the price of learning about a broken commit before it exists rather than

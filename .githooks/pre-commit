@@ -12,12 +12,12 @@
 # broken. Stashing to fix that risks losing work when the hook is interrupted,
 # which is a worse failure than the one it prevents. See CONTRIBUTING.md.
 #
-# Installed by the SessionStart hook in .claude/settings.json, which runs
-# `git config --local core.hooksPath .githooks` when a Claude Code session opens.
-#
-# So this does not run for someone working outside Claude Code. That is deliberate:
-# CI is the enforcement boundary, and this hook is fast feedback rather than
-# the guarantee. See CONTRIBUTING.md, under The hooks.
+# Installed by the agent SessionStart arrangements in .claude/settings.json,
+# .agents/hooks.json, and .opencode/plugins/install-git-hooks.js, which run
+# `git config --local core.hooksPath .githooks`. So this does not run for
+# someone working outside an agent session. That is deliberate: CI is the
+# enforcement boundary, and this hook is fast feedback rather than the
+# guarantee. See CONTRIBUTING.md, under The hooks.
 #
 # The cost is the thing this repository gave up to get it: the gate compiles the
 # firmware for two chips from a vendored standard library, so it is measured in

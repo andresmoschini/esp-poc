@@ -3,7 +3,7 @@
 # Records which agent session produced the commit, then checks the message against
 # Conventional Commits.
 #
-# Installed by the SessionStart hook in .claude/settings.json, and equivalently by
+# Installed by the SessionStart hooks in .claude/settings.json, .agents/hooks.json, and
 # .opencode/plugins/install-git-hooks.js. It therefore does not run outside a session; CI is
 # what enforces the convention for everyone. The trade and its cost are recorded in
 # CONTRIBUTING.md, under The hooks.
