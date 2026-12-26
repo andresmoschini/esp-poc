@@ -48,8 +48,10 @@ their area:
 - **Do not poll background tasks.** Stop tool calls and wait for the completion notification.
 - **Flag disagreements first.** If code and a doc disagree, say so in the first paragraph and ask
   which one is right rather than reconciling silently.
-- **Keep sessions scoped.** Never merge a pull request on the maintainer's behalf; report the pushed
-  branch and check results instead.
+- **Measure before claiming.** Verify facts by reading code or running commands before stating them.
+- **Keep sessions scoped.** One session, one unit of work.
+- **Never merge pull requests automatically.** Report the pushed branch and check results, and leave
+  merging to the maintainer.
 
 ## Commits and stacks
 
