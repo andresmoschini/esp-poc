@@ -4,7 +4,7 @@
 # Every step of `npm run check` answers a question about the tree as it is right now, and answers it the
 # same way on a fresh clone as on a contributor's laptop. A commit message is not in the tree: the only
 # place the history exists is the difference against some other commit, so checking it needs a range —
-# `origin/main..HEAD` — which is a different fact about a different object. Adding it to the gate would
+# `origin/<base>..<head>` — which is a different fact about a different object. Adding it to the gate would
 # either make `npm run check` mean something different in CI than it does locally, or give it a fallback
 # that checks nothing.
 #
@@ -14,9 +14,10 @@
 name: Commit messages
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    # Include `edited` so changing a stacked pull request's base branch re-checks against the new
+    # base even when no new commits are pushed afterward.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -46,6 +47,10 @@ jobs:
         run: npm run setup
 
       - name: Check the commit messages
-        # `from` is left at its default, which is the last commit on the base branch, so the same
-        # command is right on a pull request and on a push to main.
-        run: npm exec -- commitlint --from origin/${{ github.base_ref || 'main' }} --to HEAD
+        # The range ends at the pull request's own head, not at `HEAD`, because on this event
+        # `HEAD` is the synthetic merge GitHub makes for the checkout. The base is the pull
+        # request's base branch, which for a stacked pull request is the branch below it.
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npm exec -- commitlint --from "origin/$BASE" --to "$HEAD_SHA"

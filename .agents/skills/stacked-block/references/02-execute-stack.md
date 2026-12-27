@@ -42,10 +42,10 @@ loops in the coordinator thread.
      catch-up, isolated single-command changes, read-only scans).
    - **Strong tier:** complex branches (prior test migrations, async/streams, state machines, API
      contracts, subtle type/toolchain friction, rebase conflict resolution, adjudication).
-   - **Auto-escalation:** if a fast/light-tier subagent fails the full gate (`npm run check`) **2
-     consecutive times** on the same step, gets stuck on migrated tests, or hits ambiguity/rebase
-     conflicts, dispatch a fresh strong-tier subagent to finish that branch without dumping raw logs
-     into the coordinator.
+   - **Auto-escalation:** if a fast/light-tier subagent fails the full gate (`npm run check`, or the
+     repository's equivalent) **2 consecutive times** on the same step, gets stuck on migrated
+     tests, or hits ambiguity/rebase conflicts, dispatch a fresh strong-tier subagent to finish that
+     branch without dumping raw logs into the coordinator.
 4. **Self-contained per-branch brief:** pass only what that branch needs:
    - Exact branch name and base branch (`git checkout -b <branch> <base>`).
    - Spec path (`specs/NNNN-*.md`), if any.
@@ -59,7 +59,8 @@ loops in the coordinator thread.
 
 ## Step 3 — Per-Branch Implementation & Commit Protocol
 
-Every branch follows this exact discipline:
+Every branch follows this exact discipline (substitute the repository's native `verify` / `check`
+commands when not using npm):
 
 1. **Branch 0 (`docs/specs-XXXX-YYYY`, when the block introduces new specs):**
    - Copy `specs/NNNN-*.md` from `<drafts-root>/.../specs/` into `specs/` with `status: draft` (only
@@ -76,7 +77,16 @@ Every branch follows this exact discipline:
        behavior.
      - `docs:` final commit flips `status: draft` → `status: implemented` when serving a spec. Do
        not amend historical specs as living documentation; update consolidated architecture docs in
-       the appropriate branch instead.
+       the appropriate branch instead. In repositories where the `specs` gate requires real PR
+       numbers in frontmatter (`decided`/`implemented`) or inspects tracked files only
+       (`git ls-files`), stage new specs (`git add`) before running `verify`, keep `status: draft`
+       when opening the PR (`gh pr create --base <prev>`), and flip to `status: implemented` in a
+       final `docs(spec):` commit once `#<PR>` is assigned (before cutting the next branch).
+   - **Windows/PowerShell commit hygiene:** never pass multiline commit messages or messages
+     containing backticks inside double-quoted `-m "..."` in PowerShell (PowerShell expands
+     `` `t ``/`` `f ``/`` `v ``/`` `n ``/`` `e `` into literal control characters). Always pass the
+     message through a UTF-8 file (`git commit -F <file>`) or a single-quoted here-string
+     (`@' ... '@ | git commit -F -`).
    - **Iterate fast, gate at every boundary:** use focused checks (such as
      `node tools/gate.mjs check <step...>`, `cargo clippy`, or targeted test files) while iterating;
      run `npm run verify` (runs `fix`, then `check`) at **every commit** and PR boundary. Keep

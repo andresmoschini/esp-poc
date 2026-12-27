@@ -160,7 +160,7 @@ what to check.
 
 Everything else is _not_ overwritten by the generator — including `tools/`, `package.json` and the
 rest of the Node tooling, `.gitattributes`, `.editorconfig`, `.prettierrc.json`, `rustfmt.toml`,
-`.commitlintrc.json`, `cspell.jsonc`, `project-words.txt`, `.githooks/`, `.agents/`, `.claude/`,
+`commitlint.config.mjs`, `cspell.jsonc`, `project-words.txt`, `.githooks/`, `.agents/`, `.claude/`,
 `.opencode/`, `docs/`, and `AGENTS.md`.
 
 ## Firmware and build rules
@@ -239,6 +239,11 @@ that has nothing to do with the code.
 - **Conventional Commits**, enforced twice: by the `commit-msg` hook before the commit exists, and
   by commitlint over the commit range in `.github/workflows/commitlint.yml`. `fix: ...`,
   `feat: ...`, `docs: ...`, `chore: ...`.
+- **No ASCII control characters in commit messages.** `commitlint.config.mjs` declares a
+  `no-control-chars` rule that rejects any byte below `0x20` other than LF and CR, plus DEL
+  (`0x7f`). The rule catches PowerShell double-quoted backtick escapes, which turn `` `t ``,
+  `` `f ``, `` `v ``, `` `e ``, and similar sequences into literal control bytes instead of the
+  characters that were typed.
 - **The closing keyword goes in the pull request body, never in a commit message.** Only the body
   shows the link before the merge, a wrong number is an edit rather than a history rewrite, and no
   single commit is "the" one closing work that took several.
@@ -255,6 +260,11 @@ Fill every section of `.github/pull_request_template.md`; write `None.` rather t
 section, because a missing section reads as an oversight and costs the reviewer a question. Any
 GitHub review or review reply published by an agent begins with `_Review by: <tool> (<model>)_` on
 its first line so human reviewers can tell which tool and model authored each pass.
+
+In Windows PowerShell, double-quoted strings expand backticks into escape sequences. Pass multiline
+commit messages, pull request bodies, and JSON payloads through UTF-8 files (`git commit -F <file>`,
+`gh ... --body-file <file>`, `gh api --input <file.json>`) or single-quoted here-strings
+(`@' ... '@`) so no control bytes or swallowed characters reach the repository.
 
 ## The hooks
 

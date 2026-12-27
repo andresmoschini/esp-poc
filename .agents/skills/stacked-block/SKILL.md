@@ -10,8 +10,9 @@ description: >-
 
 # Stacked Block Workflow
 
-> **Copied from `monospace-studio@1daa4a8`.** `monospace-studio` owns the canonical version of this
-> skill; update this SHA when syncing changes from upstream.
+> **Source copy:** Synced from `monospace-studio` commit `c3a92a0` (`main`). `monospace-studio` owns
+> the canonical version of this skill; update this SHA when syncing changes from upstream. Adapted
+> here to `esp-poc`'s native gate commands and Rust-focused checks.
 
 Run multi-feature increments as clean, bisectable PR stacks with an external planning dossier
 (`<drafts-root>/YYYY-MM-DD-<project>-<wave-slug>/`). This skill supports **any** kind of feature
@@ -44,9 +45,10 @@ explicitly hands you an already-approved dossier and asks to execute directly.
   use the repository's required language (English).
 - **Verify preconditions before mutating.** Confirm clean working tree, synced base branch, and
   required prior PRs/tooling before cutting branches. If a precondition is missing, stop and report.
-- **One green definition.** Use `npm run verify` (`fix` then `check`) during local iteration and at
-  every commit and PR boundary, while keeping `npm run check` (the full quality gate) as the single
-  definition of green. Never call a focused test run "gate green"; report what actually ran.
+- **One green definition.** Use `npm run verify` (or the repository's equivalent `verify` verb:
+  `fix` then `check`) during local iteration and at every commit and PR boundary, while keeping
+  `npm run check` (the full quality gate) as the single definition of green. Never call a focused
+  test run "gate green"; report what actually ran.
 - **Sequential single-writer, bounded parallel readers.** Run at most **one** write subagent at a
   time (`1` branch = `1` fresh subagent). Parallel fan-out is allowed only for read-only
   research/audit subagents, capped at **3–5 simultaneous subagents**.
