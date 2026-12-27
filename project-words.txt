@@ -78,7 +78,6 @@ cacheinfo
 
 # Repository automation
 commitlint
-commitlintrc
 dtolnay
 editorconfig
 markdownlint
