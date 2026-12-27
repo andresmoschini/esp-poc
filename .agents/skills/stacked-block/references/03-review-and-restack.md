@@ -38,6 +38,9 @@ GitHub via `gh` **must** begin with the header:
 _Review by: <tool> (<model>)_
 ```
 
+In PowerShell, write JSON payloads containing Markdown or backticks to a UTF-8 file and send them
+with `gh api ... --input <file.json>` to avoid escape corruption.
+
 ### Subagent A — Implementer
 
 - **Model tier:** use the **fast/light** tier for docs/copy/mechanical tweaks and the **strong**
@@ -47,7 +50,8 @@ _Review by: <tool> (<model>)_
   1. `git checkout <branch>` — **do NOT rebase** onto lower branches in this step.
   2. Evaluate every unresolved thread against the spec, `AGENTS.md`, and code:
      - **Valid fix:** make **one small atomic commit per distinct fix** + tests, running
-       `npm run verify` and confirming `npm run check` is green before committing.
+       `npm run verify` (or the repo's equivalent `verify` verb) and confirming `npm run check` is
+       green before committing.
      - **Declined** (out of scope, contradicts spec, false positive, unnecessary complexity, or
        already fixed in a later PR): do not make forced changes; draft a clear, respectful technical
        rationale.

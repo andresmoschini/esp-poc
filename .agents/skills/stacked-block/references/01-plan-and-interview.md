@@ -93,8 +93,8 @@ exists):
     `docs:` commit of that branch.
   - Keep coupled doc-and-test invariants declared by the repo in a single commit when tests assert
     parity between them.
-- Closing `## Al cerrar cada rama` gate checklist (`npm run verify` / `npm run check`) and
-  `## Notas de ejecución` section.
+- Closing `## Al cerrar cada rama` gate checklist (`npm run verify` / `npm run check`, or the repo's
+  equivalent) and `## Notas de ejecución` section.
 
 ### `03-prompt-agente-desatendido.md` (or post-merge resume prompt)
 
