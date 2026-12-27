@@ -35,11 +35,13 @@ import path from "node:path";
  * this function exists to remove.
  *
  * @param {string} root Workspace root.
- * @param {string} packageName npm package, which is also the command name the step uses.
+ * @param {string} packageName npm package, which is also the default command name the step uses.
+ * @param {string} [binName] `bin` entry point to look up when it differs from the package name,
+ *   as `@commitlint/cli` publishes `commitlint` rather than an entry point under its own name.
  * @returns {string} Absolute path to the entry point.
  * @throws {Error} When the package is not installed, or publishes no entry point under that name.
  */
-export function toolEntryPoint(root, packageName) {
+export function toolEntryPoint(root, packageName, binName = packageName) {
   const manifestPath = path.join(root, "node_modules", packageName, "package.json");
 
   let manifest;
@@ -50,10 +52,10 @@ export function toolEntryPoint(root, packageName) {
   }
 
   const { bin } = manifest;
-  const declared = typeof bin === "string" ? bin : bin?.[packageName];
+  const declared = typeof bin === "string" ? bin : bin?.[binName];
 
   if (declared === undefined) {
-    throw new Error(`${packageName} publishes no \`bin\` entry point named \`${packageName}\``);
+    throw new Error(`${packageName} publishes no \`bin\` entry point named \`${binName}\``);
   }
 
   return path.resolve(path.dirname(manifestPath), declared);

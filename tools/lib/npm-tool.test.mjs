@@ -54,6 +54,17 @@ test("a bin published as a map resolves the requested command", () => {
   );
 });
 
+// A package whose command name differs from its package name resolves through the explicit
+// `binName` argument, which is the case `@commitlint/cli` is: the package publishes `commitlint`.
+test("a bin published under a different name resolves that explicit command", () => {
+  const root = fixture({ name: "tool", bin: { commitlint: "./dist/cli.js" } });
+
+  assert.equal(
+    toolEntryPoint(root, "tool", "commitlint"),
+    path.join(root, "node_modules", "tool", "dist", "cli.js"),
+  );
+});
+
 // A command name the package does not publish is an error rather than a guess, because silently
 // running a different command than the step names is how a step stops meaning anything. `bin` holding
 // exactly one entry is not treated as agreement: that entry may be named for something else.
@@ -61,6 +72,10 @@ test("a command the package does not publish is reported", () => {
   const root = fixture({ name: "tool", bin: { other: "./dist/index.js" } });
 
   assert.throws(() => toolEntryPoint(root, "tool"), /no `bin` entry point named `tool`/u);
+  assert.throws(
+    () => toolEntryPoint(root, "tool", "commitlint"),
+    /no `bin` entry point named `commitlint`/u,
+  );
 });
 
 // A package that is not installed at all is an error too, and names the file that was missing so the
